@@ -30,7 +30,7 @@ jobs:
           path: view*.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M1-Windows-x64
+          name: GHATLINE-M2-Windows-x64
           path: out/
           if-no-files-found: error
   windows:
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M1-Windows-x64
+          name: GHATLINE-M2-Windows-x64
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait

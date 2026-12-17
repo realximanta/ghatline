@@ -2,6 +2,7 @@ extends Node3D
 
 const Motion = preload("res://motion.gd")
 var sim := Motion.new()
+var wheels := {}
 var body := Node3D.new()
 var camera := Camera3D.new()
 var info := Label.new()
@@ -55,20 +56,30 @@ func bake() -> void:
 		add_child(group)
 	batches.clear()
 
+func centerline(distance: float) -> float:
+	return 26*(1-cos(distance*0.0104))
+
 func road_point(i: int) -> Vector3:
-	return Vector3(26 * (1 - cos(i * 0.052)), 0, -i * 5)
+	return Vector3(centerline(i*5.0), 0, -i * 5)
 
 func build_pass() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4440
-	block(Vector3(0,-0.15,-500), Vector3(600,0.2,1400), "829456")
-	for i in range(-15, 225):
+	block(Vector3(0,-0.15,-1800), Vector3(600,0.2,3900), "829456")
+	for i in range(-15, 735):
 		var a := road_point(i)
 		var b := road_point(i+1)
 		var mid := (a+b)*0.5
 		var angle := (b-a).signed_angle_to(Vector3.FORWARD,Vector3.DOWN)
 		var right := Vector3.RIGHT.rotated(Vector3.UP,angle)
-		block(mid,Vector3(9,0.04,a.distance_to(b)+0.1),"41494e",angle)
+		var wet: bool = posmod(i,240) in range(100,160)
+		block(mid,Vector3(9,0.04,a.distance_to(b)+0.16),"273c48" if wet else "41494e",angle)
+		block(mid-Vector3.UP*0.03,Vector3(10.3,0.035,5.25),"978f79",angle)
+		if posmod(i,120)==48:
+			block(a+Vector3.UP*0.035,Vector3(8,0.03,2.4),"bd914f",angle)
+		if posmod(i,240) in range(100,160):
+			for lane in [-1,1]:
+				block(mid+right*lane*2+Vector3.UP*0.021,Vector3(0.55,0.003,4.8),"334a59",angle)
 		if i % 2 == 0:
 			block(mid+Vector3.UP*0.026,Vector3(0.12,0.01,3),"fff1ce",angle)
 		for side in [-1,1]:
@@ -77,25 +88,59 @@ func build_pass() -> void:
 				var post: Vector3 = mid+right*side*5.0
 				block(post+Vector3.UP*0.4,Vector3(0.16,0.9,0.16),"f8f3dc")
 				block(post+Vector3.UP*0.68,Vector3(0.18,0.16,0.18),"252e33")
+			if posmod(i,240) in range(66,96):
+				if i%4 == 0:
+					var home: Vector3 = mid+right*side*18
+					block(home+Vector3.UP*2.2,Vector3(9,4.5,8),"e4c599",angle)
+					block(home+Vector3.UP*4.7,Vector3(10,0.8,9),"773b2c",angle)
+					block(home+Vector3.UP*5.4,Vector3(7,0.7,9),"9d5340",angle)
+					for floor_i in [1.3,3.4]:
+						for offset in [-2.7,0,2.7]:
+							block(home-right*side*4.52+Vector3.UP*floor_i+Vector3.BACK.rotated(Vector3.UP,angle)*offset,Vector3(0.1,1.1,1.2),"263843",angle)
+				continue
 			var tree: Vector3 = mid+right*side*rng.randf_range(10,42)
 			var h := rng.randf_range(3,10)
 			block(tree+Vector3.UP,Vector3(0.45,2.1,0.45),"604837")
+			var shade: Vector3 = tree + Vector3(1.4,0,1.0)
+			block(shade-Vector3.UP*0.046,Vector3(h*0.52,0.005,h*0.28),"5d753f",-0.6)
 			for j in 3:
 				var w := h*(0.39-0.09*j)
 				block(tree+Vector3.UP*h*(0.35+j*0.21),Vector3(w,h*0.35,w),["18423b","24574a","36705a"][j],0.78)
-	for i in range(-3,26):
-		for side in [-1,1]:
-			var base := Vector3(side*190+22,-12,-i*54)
-			var h := rng.randf_range(64,145)
-			for j in 2:
-				var peak := CylinderMesh.new()
-				peak.radial_segments = 7
-				peak.top_radius = 0
-				peak.bottom_radius = 1
-				peak.height = 1
-				var f := 1.0 if j == 0 else 0.29
-				shape(self,peak,"667982" if j == 0 else "eef6fa",base+Vector3.UP*(h*(1-f/2)+j),Vector3(126,h,112)*f)
+	build_ridges()
 	bake()
+
+func build_ridges() -> void:
+	# Layered, faceted rock faces with a high snow band.
+	var terrain := SurfaceTool.new()
+	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var colors := ["536747","435f4e","637176","83919a","e3ebe9","fafafa"]
+	for side in [-1,1]:
+		var last := []
+		for i in range(-18,211):
+			var row := []
+			var z := -i*20.0
+			var ridge: float = 104+45*sin(i*0.37+side)+18*cos(i*0.8)+11*sin(2.3*i)
+			for j in range(7):
+				var t := j/6.0
+				var span: float = 60.0+t*145+12*sin(0.36*i+j*0.5)
+				row.append(Vector3(26+side*span,-2+ridge*pow(t,1.45),z))
+				if j>0 and not last.is_empty():
+					var face := [last[j-1],row[j-1],row[j],last[j-1],row[j],last[j]]
+					if side < 0:
+						face.reverse()
+					for point in face:
+						terrain.set_color(Color(colors[j-1]) if point.y<85 else Color("edf3f3"))
+						terrain.add_vertex(point)
+			last = row
+	terrain.set_smooth_group(-1)
+	terrain.generate_normals()
+	var rock := MeshInstance3D.new()
+	rock.mesh = terrain.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rock.material_override = mat
+	add_child(rock)
 
 func build_car() -> void:
 	add_child(body)
@@ -111,13 +156,22 @@ func build_car() -> void:
 			tyre.top_radius = 0.3
 			tyre.bottom_radius = 0.3
 			shape(body,tyre,"191d20",Vector3(side*0.77,0.32,z),Vector3.ONE)
-			body.get_child(-1).rotation.z = PI/2
+			var index := (0 if z < 0 else 2) + (1 if side > 0 else 0)
+			wheels[index] = body.get_child(-1)
+			wheels[index].rotation.z = PI/2
 	shape(body,BoxMesh.new(),"222c30",Vector3(0,0.33,0.87),Vector3(1.66,0.15,0.12))
 	shape(body,BoxMesh.new(),"141f24",Vector3(0,0.95,0.62),Vector3(1.46,0.03,0.1))
 	shape(body,BoxMesh.new(),"ff4333",Vector3(0,1.4,0.59),Vector3(0.52,0.045,0.03))
 	for side in [-1,1]:
 		shape(body,BoxMesh.new(),"d84522",Vector3(side*0.75,1.16,0.55),Vector3(0.12,0.58,0.12))
 		shape(body,BoxMesh.new(),"141f24",Vector3(side*0.94,1.02,-1.73),Vector3(0.25,0.12,0.16))
+	shape(body,BoxMesh.new(),"202c31",Vector3(0,1.51,0.47),Vector3(1.59,0.045,0.36))
+	shape(body,BoxMesh.new(),"343a3a",Vector3(0,0.93,0.64),Vector3(0.36,0.045,0.08))
+	shape(body,BoxMesh.new(),"d6dace",Vector3(0,0.765,0.861),Vector3(0.12,0.075,0.022))
+	for side in [-1,1]:
+		shape(body,BoxMesh.new(),"ff3213",Vector3(side*0.65,0.78,0.883),Vector3(0.29,0.063,0.018))
+		shape(body,BoxMesh.new(),"ffb251",Vector3(side*0.73,0.69,0.883),Vector3(0.13,0.048,0.018))
+		shape(body,BoxMesh.new(),"29333b",Vector3(side*0.775,1.15,-0.67),Vector3(0.055,0.55,0.1))
 	body.add_child(camera)
 	var rim := TorusMesh.new()
 	rim.inner_radius = 0.157
@@ -144,13 +198,20 @@ func set_view() -> void:
 func _ready() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	var atmosphere := ProceduralSkyMaterial.new()
+	atmosphere.sky_top_color = Color("377cae")
+	atmosphere.sky_horizon_color = Color("e4ebdf")
+	atmosphere.ground_horizon_color = Color("e4ebdf")
+	env.sky.sky_material = atmosphere
 	env.background_color = Color("a3cde1")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("d9e9fc")
 	env.ambient_light_energy = 0.52
 	env.fog_enabled = true
-	env.fog_density = 0.004
+	env.fog_density = 0.0027
+	env.fog_light_color = Color("bed3df")
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
@@ -194,6 +255,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			return
 		if not driving:
 			return
+		match event.keycode:
+			KEY_M: sim.assist = not sim.assist
+			KEY_F6: sim.toggle_log()
+			KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(event.keycode-KEY_0)
+			KEY_B: sim.select(-1)
+			KEY_Q: sim.select(sim.gear-1)
+			KEY_E: sim.select(sim.gear+1)
 		if event.keycode == KEY_C:
 			cockpit = not cockpit
 			set_view()
@@ -202,30 +270,49 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func reset() -> void:
+	var assisted := sim.assist
+	if sim.record:
+		sim.toggle_log()
 	sim = Motion.new()
+	sim.assist = assisted
+	if not assisted:
+		sim.gear = 0
 	body.transform = Transform3D.IDENTITY
 	body.reset_physics_interpolation()
 
 func _physics_process(dt: float) -> void:
 	if not driving:
 		return
-	var drive := float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
+	var drive := float(Input.is_key_pressed(KEY_W))
 	var steer := float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
 	if smoke:
 		drive = 1
 	ticks += 1
-	sim.step(dt,drive,float(Input.is_key_pressed(KEY_SPACE)),steer)
-	if sim.position.z < -1110 or sim.position.z > 65 or absf(sim.position.x)>90:
+	var brake := float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_SPACE))
+	sim.update_surface(centerline(-sim.position.z))
+	sim.step(dt,drive,brake,steer,float(Input.is_key_pressed(KEY_SHIFT)),Input.is_key_pressed(KEY_I),Input.is_key_pressed(KEY_H))
+	sim.log_tick()
+	if sim.position.z < -3600 or sim.position.z > 65 or absf(sim.position.x)>90:
 		reset()
 	wheel.basis = Basis(Vector3.RIGHT,1.25) * Basis(Vector3.UP,sim.rack*12.0)
 	body.position = sim.position
-	body.rotation.y = sim.yaw
+	body.rotation = Vector3(sim.pitch,sim.yaw,-sim.roll)
+	body.position.y = sim.heave-sim.pitch*1.2
+	for i in 4:
+		var tire: Node3D = wheels[i]
+		tire.position.y = 0.32+sim.compression[i]
+		tire.basis = Basis(Vector3.UP,sim.steer[i])*Basis(Vector3.FORWARD,-PI/2)
 	if smoke and ticks == 180:
 		print("GHATLINE_SMOKE ", body.position, " camera=", camera.current)
-		get_tree().quit(0 if body.position.z < -12 and camera.current else 5)
+		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
-	info.text = "GHATLINE    /    M1    •    KAVERI     /     ESC MENU\n%03d km/h    %d FPS    %.1f ms    %d draws\nW S  drive    A D  steer    Space  brake    C  view    R  reset" % [absf(sim.speed)*3.6,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+	var gear_name := ["R","N","1","2","3","4","5"][sim.gear+1] as String
+	var mode := "Auto clutch" if sim.assist else "Manual"
+	var status := "%04d rpm" % sim.rpm if sim.running else "STALL   Shift + I"
+	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",maxf(0,-sim.position.z),Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+	if absf(sim.speed)<1:
+		info.text += "\nW gas   S brake   A/D turn   Q/E shift   B reverse   C view\nM clutch mode   Shift clutch   I starter   H handbrake   R reset"
 	if capture and Engine.get_process_frames() in [8,16,24]:
 		var index := Engine.get_process_frames()
 		var folder := OS.get_cmdline_user_args()[-1]
