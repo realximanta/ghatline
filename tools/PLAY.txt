@@ -1,9 +1,15 @@
-GHATLINE M2  /  Kaveri 1.0  /  Windows x64
-Extract the entire ZIP, keep the PCK next to Ghatline.exe and launch offline.
-Start in first with automatic clutch. W throttle, S or Space brake, A/D steer.
-Shift up E, down Q or choose 1–5. 0 neutral. Stop before B reverse and use W.
-M toggles manual clutch. Hold Shift before shifting. Release Shift with some W.
-Stalled? Hold Shift and I until running. H handbrake. C view. R reset. Esc menu.
-F6 toggles CSV logging in %APPDATA%\Godot\app_userdata\GHATLINE.
-The 3.6 km course repeats wet bands, villages and amber bump markers.
-The road resets at the end. Scenery has no collision. Fictional vehicle tuning.
+GHATLINE M3  /  Windows x64  /  Kaveri
+Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
+First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
+bonnet and chase. Click cockpit switches. Hold right mouse to look around.
+Page Up/Down adjusts the seat. F4 cycles economy/high/off for all mirrors.
+A/D steer, S or Space brake, H handbrake. E upshift, Q downshift or 1-5.
+0 neutral. Stop before B reverse, then W. M toggles manual clutch.
+Hold Shift for manual shifts or restarting after a stall. R reset, Esc menu.
+O driver door when stopped, U driver window. Door closes when moving.
+L lights, Z/X turn signals, V hazards, J wipers, G horn. F6 logs CSV.
+F2 rebinds eight driving keys in order. Esc during binding restores defaults.
+Controller: Start menu, A start engine, B stop engine, X camera, Y reverse,
+RT gas, LT brake, left stick steer, LB/RB shift, stick clicks clutch/handbrake,
+D-pad left/right indicators, up lights, down wipers. Back resets.
+3.6 km course, no obstacle collisions. Test handling and mirror performance.
