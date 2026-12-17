@@ -11,3 +11,4 @@ Run in repository root with Godot 4.8-stable standard on PATH.
 On Linux all passed. The acceleration tolerance checks drift across tick rates only. Check for GHATLINE_SMOKE with camera=true, z=-14.39833 and zero exit. For a visual run use godot --path game and the controls in tools/PLAY.txt.
 
 Run bash tools/build.sh on Ubuntu for the full export. This requires network access to GitHub for editor, templates and notices. The local Windows export failed at missing windows_release_x86_64.exe and windows_debug_x86_64.exe. Hosted smoke uses a headless Windows process. Review the separate Mesa image for framing and clipping. Only a real Windows launch verifies driver and input.
+M0 passed in runs 50110457168 and 50110660293. Mesa capture confirms scene framing only. The fixed clock and startup FPS counter must never be used to rate hardware.

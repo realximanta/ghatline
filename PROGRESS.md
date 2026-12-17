@@ -4,3 +4,6 @@
 - Tested Linux import, motion, source smoke and exported PCK smoke. See docs/testing.
 - Blocked locally on Windows templates and graphical display. Hosted results pending. No hardware benchmark yet.
 - Planned M1–M14. No milestone completed.
+
+## Gate update
+M0 completed at aedc0e7496f8d425a8d45a2ef0024437b41e7b69. Two successful package and Windows headless runs 50110457168 and 50110660293. Inspected the Mesa frame. Fast-forwarded dev/ghatline and verified SHA. M1 in progress. Owner hardware acceptance pending.
