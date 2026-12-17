@@ -13,6 +13,8 @@ var cockpit := false
 var bonnet := false
 var kit := preload("res://equipment.gd").new()
 var cluster := preload("res://cluster.gd").new()
+var door := Node3D.new()
+var glass: Node3D
 var braking := 0.0
 var pad := -1
 var action_keys := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_H,KEY_Q,KEY_E]
@@ -154,8 +156,23 @@ func build_ridges() -> void:
 
 func build_car() -> void:
 	add_child(body)
-	shape(body,BoxMesh.new(),"cb4c26",Vector3(0,0.57,-1),Vector3(1.65,0.66,3.68))
-	shape(body,BoxMesh.new(),"1a303b",Vector3(0,1.13,-0.74),Vector3(1.51,0.57,2.62))
+	# Separate driver door from the sill, bonnet and rear quarter.
+	shape(body,BoxMesh.new(),"cb4c26",Vector3(0,0.57,0.085),Vector3(1.65,0.66,1.51))
+	shape(body,BoxMesh.new(),"cb4c26",Vector3(0,0.57,-2.41),Vector3(1.65,0.66,0.86))
+	shape(body,BoxMesh.new(),"222c30",Vector3(0,0.275,-1.32),Vector3(1.65,0.07,1.33))
+	shape(body,BoxMesh.new(),"cb4c26",Vector3(-0.78,0.59,-1.32),Vector3(0.09,0.61,1.33))
+	shape(body,BoxMesh.new(),"1a303b",Vector3(0,1.13,-0.04),Vector3(1.51,0.57,1.26))
+	shape(body,BoxMesh.new(),"1a303b",Vector3(-0.75,1.13,-1.32),Vector3(0.03,0.57,1.33))
+	shape(body,BoxMesh.new(),"20272f",Vector3(0,1.39,-1.32),Vector3(1.54,0.04,1.57))
+	body.add_child(door)
+	door.position = Vector3(0.78,0,-1.98)
+	shape(door,BoxMesh.new(),"cb4c26",Vector3(0,0.605,0.65),Vector3(0.09,0.59,1.30))
+	shape(door,BoxMesh.new(),"1e282c",Vector3(0.056,0.79,1.09),Vector3(0.025,0.036,0.21))
+	shape(door,BoxMesh.new(),"1a303b",Vector3(-0.025,1.13,0.65),Vector3(0.025,0.53,1.3))
+	glass = door.get_child(-1)
+	var tint: StandardMaterial3D = glass.mesh.material
+	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tint.albedo_color = Color(0.12,0.23,0.28,0.35)
 	shape(body,BoxMesh.new(),"ea6031",Vector3(0,1.46,-0.74),Vector3(1.57,0.1,2.68))
 	shape(body,BoxMesh.new(),"ffedc4",Vector3(0,0.55,0.85),Vector3(0.53,0.15,0.025))
 	for side in [-1,1]:
@@ -295,7 +312,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if event.keycode==KEY_ESCAPE:
 				remap = -1
 				action_keys = defaults.duplicate()
-			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
 				action_keys[remap] = event.keycode
 				remap += 1
 			if remap==8 or remap==-1:
@@ -311,41 +328,39 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			handle(event.keycode)
 
 func handle(code: int) -> void:
-	var event := InputEventKey.new()
-	event.keycode = code
-	event.pressed = true
-	if event.is_pressed() and not event.is_echo():
-		if event.keycode == KEY_ESCAPE:
-			if driving:
-				driving = false
-				hud.hide()
-				kit.silence()
-				cluster.hide()
-				menu.show()
-				menu.launch.text = "Resume drive     →"
-				menu.launch.grab_focus()
-			else:
-				start()
-			return
-		if not driving:
-			return
-		kit.command(event.keycode,sim)
-		if event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
-			set_view()
-		match event.keycode:
-			KEY_F2: remap = 0
-			KEY_M: sim.assist = not sim.assist
-			KEY_F6: sim.toggle_log()
-			KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(event.keycode-KEY_0)
-			KEY_B: sim.select(-1)
-			KEY_Q: sim.select(sim.gear-1)
-			KEY_E: sim.select(sim.gear+1)
-		if event.keycode == KEY_C:
-			bonnet = cockpit
-			cockpit = not cockpit and not bonnet and camera.position.z>0
-			set_view()
-		if event.keycode == KEY_R:
-			reset()
+	if code == KEY_ESCAPE:
+		if driving:
+			driving = false
+			hud.hide()
+			kit.silence()
+			cluster.hide()
+			menu.show()
+			menu.launch.text = "Resume drive     →"
+			menu.launch.grab_focus()
+		else:
+			start()
+		return
+	if not driving:
+		return
+	kit.command(code,sim)
+	if code in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		set_view()
+	match code:
+		KEY_F2: remap = 0
+		KEY_M: sim.assist = not sim.assist
+		KEY_F6: sim.toggle_log()
+		KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(code-KEY_0)
+		KEY_B: sim.select(-1)
+		KEY_Q: sim.select(sim.gear-1)
+		KEY_E: sim.select(sim.gear+1)
+	if code == KEY_C:
+		var next_cockpit := not cockpit and not bonnet
+		bonnet = cockpit
+		cockpit = next_cockpit
+		kit.render_tick = 0
+		set_view()
+	if code == KEY_R:
+		reset()
 
 
 func reset() -> void:
@@ -356,6 +371,7 @@ func reset() -> void:
 	cluster.sim = sim
 	kit.crank = 0
 	kit.signal_dir = 0
+	kit.door_open = false
 	sim.assist = assisted
 	if not assisted:
 		sim.gear = 0
@@ -390,6 +406,10 @@ func _physics_process(dt: float) -> void:
 	braking = brake
 	sim.update_surface(centerline(-sim.position.z))
 	sim.step(dt,drive,brake,steer,clutch,kit.crank>0,hand)
+	if absf(sim.speed)>0.2:
+		kit.door_open = false
+	door.rotation.y = move_toward(door.rotation.y,1.1 if kit.door_open else 0.0,dt*2.6)
+	glass.position.y = move_toward(glass.position.y,0.59 if kit.glass_down else 1.13,dt*0.5)
 	sim.log_tick()
 	kit.update(dt,sim,brake,Input.is_key_pressed(KEY_G))
 	for lamp in brake_lamps:
@@ -426,22 +446,23 @@ func _process(delta: float) -> void:
 	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",maxf(0,-sim.position.z),Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
 	if absf(sim.speed)<1:
 		info.text += "\n%s gas   %s brake   %s/%s steer   %s/%s shift   B reverse   C view\nM clutch mode   %s clutch   %s handbrake   F2 bind   R reset" % [OS.get_keycode_string(action_keys[0]),OS.get_keycode_string(action_keys[1]),OS.get_keycode_string(action_keys[2]),OS.get_keycode_string(action_keys[3]),OS.get_keycode_string(action_keys[6]),OS.get_keycode_string(action_keys[7]),OS.get_keycode_string(action_keys[4]),OS.get_keycode_string(action_keys[5])]
-	if capture and Engine.get_process_frames() in [8,16,24,32,40]:
+	if capture and Engine.get_process_frames() in [8,16,36,44,52]:
 		var index := Engine.get_process_frames()
 		var folder := OS.get_cmdline_user_args()[-1]
 		await RenderingServer.frame_post_draw
-		var result := get_viewport().get_texture().get_image().save_png(folder + "/view%d.png" % index)
-		if result != OK or index == 40:
+		var result := get_viewport().get_texture().get_image().save_png(folder + "/view%d.png" % (index-12 if index>=36 else index))
+		if result != OK or index == 52:
 			get_tree().quit(result)
 		elif index == 8:
 			start()
 		elif index == 16:
 			cockpit = true
+			kit.command(KEY_L,sim)
 			set_view()
 		else:
 			cockpit = false
 			set_view()
-			var distance := 340.0 if index == 24 else 525.0
+			var distance := 340.0 if index == 36 else 525.0
 			sim.position = Vector3(centerline(distance),0,-distance)
 			sim.yaw = -atan(0.2704*sin(distance*0.0104))
 			body.transform = Transform3D(Basis(Vector3.UP,sim.yaw),sim.position)

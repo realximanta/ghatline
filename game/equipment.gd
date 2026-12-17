@@ -17,7 +17,8 @@ var lamps := []
 var mirrors := []
 var quality := 1
 var render_tick := 0
-var look := Vector2.ZERO
+var door_open := false
+var glass_down := false
 var seat := 0.0
 
 func sound(is_horn: bool) -> AudioStreamWAV:
@@ -71,6 +72,7 @@ func _ready() -> void:
 		view.disable_3d = false
 		add_child(view)
 		var camera := Camera3D.new()
+		camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		view.add_child(camera)
 		camera.fov = 39 if side==0 else 47
 		camera.far = 165
@@ -80,6 +82,7 @@ func _ready() -> void:
 
 func set_quality(value: int) -> void:
 	quality = value
+	render_tick = 0
 	for i in mirrors.size():
 		var view: SubViewport = mirrors[i]
 		view.size = (Vector2i(160,48) if i==0 else Vector2i(96,56))*maxi(1,value)
@@ -88,11 +91,19 @@ func set_quality(value: int) -> void:
 func rear_views() -> void:
 	if quality==0:
 		return
+	if render_tick==0:
+		for i in 3:
+			refresh(i)
+		render_tick += 1
+		return
 	render_tick += 1
 	# Stagger views. Low updates each camera once per six rendered frames.
 	if quality==1 and render_tick%2!=0:
 		return
 	var index := int(render_tick/(3-quality))%3
+	refresh(index)
+
+func refresh(index: int) -> void:
 	var side: int = [0,-1,1][index]
 	var view: SubViewport = mirrors[index]
 	var camera: Camera3D = view.get_child(0)
@@ -101,6 +112,10 @@ func rear_views() -> void:
 
 func command(key: int, sim) -> void:
 	match key:
+		KEY_O:
+			if absf(sim.speed)<0.15:
+				door_open = not door_open
+		KEY_U: glass_down = not glass_down
 		KEY_K:
 			sim.running = false
 			crank = 0
