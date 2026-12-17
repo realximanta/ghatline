@@ -22,15 +22,15 @@ jobs:
       - run: bash tools/build.sh
       - name: Mesa Compatibility frame
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a "$HOME/.cache/ghatline/godot" --audio-driver Dummy --path game --fixed-fps 60 -- --capture "$PWD/pass.png"
-          test -s pass.png
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a "$HOME/.cache/ghatline/godot" --audio-driver Dummy --path game --fixed-fps 60 -- --capture "$PWD"
+          test -s view8.png && test -s view16.png && test -s view24.png
       - uses: actions/upload-artifact@v4
         with:
           name: Alpine-frame
-          path: pass.png
+          path: view*.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M0-Windows-x64
+          name: GHATLINE-M1-Windows-x64
           path: out/
           if-no-files-found: error
   windows:
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M0-Windows-x64
+          name: GHATLINE-M1-Windows-x64
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
