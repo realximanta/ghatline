@@ -79,4 +79,22 @@ func _initialize() -> void:
 		car.step(dt,0.5,0,0)
 		peak = maxf(peak,absf(car.heave))
 	check("bump and settle",peak>0.005 and absf(car.heave)<0.001,peak)
+	var turns := []
+	for mode in 3:
+		car = D.new()
+		car.grip = 0.20 if mode == 2 else 0.95
+		var spin := 0.0
+		for i in 480:
+			car.step(dt,float(i<360),0,float(i>=360),0,false,mode==1 and i>360)
+			spin = maxf(spin,absf(car.slip[0]))
+		turns.append(car.yaw)
+		if mode == 2:
+			check("wheelspin on loose surface",spin>1.0,spin)
+	check("handbrake rotation and reduced low-grip turn",turns[1]>turns[0]*1.2 and turns[2]<turns[0],turns)
+	car = D.new()
+	for i in 60*90:
+		if car.rpm>4900 and car.gear<5:
+			car.select(car.gear+1)
+		car.step(dt,1,0,0)
+	check("fifth gear sustained speed envelope",car.gear==5 and car.speed>30 and car.speed<50,car.speed)
 	quit(1 if failed else 0)

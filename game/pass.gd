@@ -3,6 +3,8 @@ extends Node3D
 const Motion = preload("res://motion.gd")
 var sim := Motion.new()
 var wheels := {}
+var wheel_angles := [0.0,0.0,0.0,0.0]
+var brake_lamps := []
 var body := Node3D.new()
 var camera := Camera3D.new()
 var info := Label.new()
@@ -113,6 +115,7 @@ func build_ridges() -> void:
 	# Layered, faceted rock faces with a high snow band.
 	var terrain := SurfaceTool.new()
 	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
+	terrain.set_smooth_group(-1)
 	var colors := ["536747","435f4e","637176","83919a","e3ebe9","fafafa"]
 	for side in [-1,1]:
 		var last := []
@@ -132,7 +135,6 @@ func build_ridges() -> void:
 						terrain.set_color(Color(colors[j-1]) if point.y<85 else Color("edf3f3"))
 						terrain.add_vertex(point)
 			last = row
-	terrain.set_smooth_group(-1)
 	terrain.generate_normals()
 	var rock := MeshInstance3D.new()
 	rock.mesh = terrain.commit()
@@ -159,6 +161,13 @@ func build_car() -> void:
 			var index := (0 if z < 0 else 2) + (1 if side > 0 else 0)
 			wheels[index] = body.get_child(-1)
 			wheels[index].rotation.z = PI/2
+			var cap := CylinderMesh.new()
+			cap.height = 0.02
+			cap.top_radius = 0.18
+			cap.bottom_radius = 0.18
+			shape(wheels[index],cap,"6b7374",Vector3(0,-side*0.095,0),Vector3.ONE)
+			for spoke in 3:
+				shape(wheels[index],BoxMesh.new(),"c6cbca",Vector3(0,-side*0.11,0),Vector3(0.32,0.015,0.038),spoke*PI/3)
 	shape(body,BoxMesh.new(),"222c30",Vector3(0,0.33,0.87),Vector3(1.66,0.15,0.12))
 	shape(body,BoxMesh.new(),"141f24",Vector3(0,0.95,0.62),Vector3(1.46,0.03,0.1))
 	shape(body,BoxMesh.new(),"ff4333",Vector3(0,1.4,0.59),Vector3(0.52,0.045,0.03))
@@ -170,8 +179,15 @@ func build_car() -> void:
 	shape(body,BoxMesh.new(),"d6dace",Vector3(0,0.765,0.861),Vector3(0.12,0.075,0.022))
 	for side in [-1,1]:
 		shape(body,BoxMesh.new(),"ff3213",Vector3(side*0.65,0.78,0.883),Vector3(0.29,0.063,0.018))
+		brake_lamps.append(body.get_child(-1).mesh.material)
 		shape(body,BoxMesh.new(),"ffb251",Vector3(side*0.73,0.69,0.883),Vector3(0.13,0.048,0.018))
 		shape(body,BoxMesh.new(),"29333b",Vector3(side*0.775,1.15,-0.67),Vector3(0.055,0.55,0.1))
+	for side in [-1,1]:
+		shape(body,BoxMesh.new(),"182125",Vector3(side*0.64,0.42,0.922),Vector3(0.24,0.065,0.025))
+		shape(body,BoxMesh.new(),"df2e21",Vector3(side*0.64,0.42,0.94),Vector3(0.15,0.028,0.015))
+		shape(body,BoxMesh.new(),"242b2e",Vector3(side*0.78,0.23,0.17),Vector3(0.16,0.24,0.055))
+	shape(body,BoxMesh.new(),"182125",Vector3(0.08,1.015,0.641),Vector3(0.68,0.026,0.024))
+	body.get_child(-1).rotation.z = 0.12
 	body.add_child(camera)
 	var rim := TorusMesh.new()
 	rim.inner_radius = 0.157
@@ -292,6 +308,8 @@ func _physics_process(dt: float) -> void:
 	sim.update_surface(centerline(-sim.position.z))
 	sim.step(dt,drive,brake,steer,float(Input.is_key_pressed(KEY_SHIFT)),Input.is_key_pressed(KEY_I),Input.is_key_pressed(KEY_H))
 	sim.log_tick()
+	for lamp in brake_lamps:
+		lamp.albedo_color = Color(2.8,0.16,0.06) if brake>0 else Color("a32317")
 	if sim.position.z < -3600 or sim.position.z > 65 or absf(sim.position.x)>90:
 		reset()
 	wheel.basis = Basis(Vector3.RIGHT,1.25) * Basis(Vector3.UP,sim.rack*12.0)
@@ -301,7 +319,8 @@ func _physics_process(dt: float) -> void:
 	for i in 4:
 		var tire: Node3D = wheels[i]
 		tire.position.y = 0.32+sim.compression[i]
-		tire.basis = Basis(Vector3.UP,sim.steer[i])*Basis(Vector3.FORWARD,-PI/2)
+		wheel_angles[i] = wrapf(wheel_angles[i]-sim.omega[i]*dt,-PI,PI)
+		tire.basis = Basis(Vector3.UP,sim.steer[i])*Basis(Vector3.RIGHT,wheel_angles[i])*Basis(Vector3.FORWARD,-PI/2)
 	if smoke and ticks == 180:
 		print("GHATLINE_SMOKE ", body.position, " camera=", camera.current)
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
@@ -313,15 +332,23 @@ func _process(delta: float) -> void:
 	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",maxf(0,-sim.position.z),Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
 	if absf(sim.speed)<1:
 		info.text += "\nW gas   S brake   A/D turn   Q/E shift   B reverse   C view\nM clutch mode   Shift clutch   I starter   H handbrake   R reset"
-	if capture and Engine.get_process_frames() in [8,16,24]:
+	if capture and Engine.get_process_frames() in [8,16,24,32,40]:
 		var index := Engine.get_process_frames()
 		var folder := OS.get_cmdline_user_args()[-1]
 		await RenderingServer.frame_post_draw
 		var result := get_viewport().get_texture().get_image().save_png(folder + "/view%d.png" % index)
-		if result != OK or index == 24:
+		if result != OK or index == 40:
 			get_tree().quit(result)
 		elif index == 8:
 			start()
-		else:
+		elif index == 16:
 			cockpit = true
 			set_view()
+		else:
+			cockpit = false
+			set_view()
+			var distance := 340.0 if index == 24 else 525.0
+			sim.position = Vector3(centerline(distance),0,-distance)
+			sim.yaw = -atan(0.2704*sin(distance*0.0104))
+			body.transform = Transform3D(Basis(Vector3.UP,sim.yaw),sim.position)
+			body.reset_physics_interpolation()
