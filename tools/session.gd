@@ -44,5 +44,41 @@ func verify() -> void:
 	if scene.sim.speed != 0 or scene.sim.position != Vector3.ZERO:
 		quit(6)
 		return
+	key(scene, KEY_M)
+	if scene.sim.assist:
+		quit(7)
+		return
+	for i in 90:
+		scene.sim.step(1.0/60,0,1,0)
+	if scene.sim.running:
+		quit(8)
+		return
+	for i in 90:
+		scene.sim.step(1.0/60,0,1,0,1,true)
+	key(scene, KEY_B)
+	if scene.sim.gear != -1 or not scene.sim.running:
+		quit(9)
+		return
+	key(scene, KEY_1)
+	key(scene, KEY_F6)
+	if not scene.sim.record:
+		quit(10)
+		return
+	var path: String = scene.sim.record.get_path()
+	for i in 180:
+		scene.sim.step(1.0/60,1,0,0)
+		scene.sim.log_tick()
+	key(scene, KEY_F6)
+	var csv := FileAccess.get_file_as_string(path).strip_edges().split("\n")
+	if scene.sim.speed < 5 or csv.size()!=61 or csv[1].split(",").size()!=20:
+		quit(11)
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	scene.sim.position.z = -600
+	scene.sim.position.x = scene.centerline(600)
+	scene.sim.update_surface(scene.centerline(600))
+	if scene.sim.surface != "Wet":
+		quit(12)
+		return
 	print("SESSION_PASS")
 	quit()

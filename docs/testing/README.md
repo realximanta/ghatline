@@ -1,3 +1,5 @@
+For the current M2 build see [M2.md](M2.md). The historical M0 and M1 results below apply only to those builds.
+
 # M0 reproduction
 Run in repository root with Godot 4.8-stable standard on PATH.
 
