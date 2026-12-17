@@ -6,3 +6,4 @@
 - M3 in progress. No M2 FPS or latency figures supplied.
 M3 implemented for testing. Run 50118563707 passed. Owner drive pending. Remaining limitations and reproduction in docs/testing/M3.md.
 - Owner tested M3 and merged PR #4. M4 in progress. No physical benchmark figures supplied.
+M4 implemented on feat/m4-alpine-world. Draft PR #5. Run 50125609773 passed. Physical performance acceptance pending. See docs/testing/M4.md.

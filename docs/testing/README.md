@@ -1,4 +1,6 @@
-For current M3 commands and physical acceptance, see [M3.md](M3.md).
+See [M4.md](M4.md) for the current Val Sera drive and verification commands.
+
+For M3 commands and physical acceptance, see [M3.md](M3.md).
 
 For the M2 build see [M2.md](M2.md). The historical M0 and M1 results below apply only to those builds.
 
