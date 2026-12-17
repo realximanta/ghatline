@@ -1,3 +1,4 @@
 # M4 · feat/m4-alpine-world
 Verified PR #4 integrated in dev/ghatline b4193dea7537e9ee93eb542586b4a26d2e1dff2b. Owner reports PC test complete, no measurements. M3 baseline reproduced using docs/testing/M3.md (physics, session, cockpit, smoke). Run bash tools/build.sh for export. Next implement continuous Alpine route and bounded streaming, then navigation and landmarks. No release or main changes.
 Verified fe3d7cb. game/alps.gd defines 13.216 km reference route and 1.901 km gravel branch. godot --headless --path game -s ../tools/world.gd passed 8 geometry and grip checks. Next build streamed cells and integrate with pass.gd.
+Verified 5316baf. cell.gd creates procedural terrain, roads, stations and structures. stream.gd bounds cell lifetime. Headless circuit traversal passed with eight active cells. Next wire the scene, capture frames and verify live streaming.
