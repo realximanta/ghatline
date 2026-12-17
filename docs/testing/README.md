@@ -1,1 +1,13 @@
-Record revision, tool versions, commands, observed results and failures. Require a clean offline Windows launch.
+# M0 reproduction
+Run in repository root with Godot 4.8-stable standard on PATH.
+
+    godot --headless --path game --import
+    godot --headless --path game -s check.gd
+    godot --headless --path game --fixed-fps 60 -- --smoke
+    mkdir -p out
+    godot --headless --path game --export-pack 'Windows Desktop' ../out/Ghatline.pck
+    godot --headless --main-pack out/Ghatline.pck --fixed-fps 60 -- --smoke
+
+On Linux all passed. The acceleration tolerance checks drift across tick rates only. Check for GHATLINE_SMOKE with camera=true, z=-14.39833 and zero exit. For a visual run use godot --path game and the controls in tools/PLAY.txt.
+
+Run bash tools/build.sh on Ubuntu for the full export. This requires network access to GitHub for editor, templates and notices. The local Windows export failed at missing windows_release_x86_64.exe and windows_debug_x86_64.exe. Hosted smoke uses a headless Windows process. Review the separate Mesa image for framing and clipping. Only a real Windows launch verifies driver and input.

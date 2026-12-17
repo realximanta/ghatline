@@ -1,3 +1,6 @@
-# Progress
-M0 in progress. Branches verified. Recovery documents implemented. No build tested. Hardware acceptance blocked pending owner measurements. M1–14 planned. No milestone completed.
-Implemented and tested isolated planar integrator. Scene pending.
+# M0 in progress
+- Verified remote development branches, draft PR #1 and exact PROJECT_SPEC.md blob 42bcbf38138d56951a58fd0426d8fbda5f695a6d.
+- Implemented engine decision, provisional vehicle, test road, diagnostics and CI definition.
+- Tested Linux import, motion, source smoke and exported PCK smoke. See docs/testing.
+- Blocked locally on Windows templates and graphical display. Hosted results pending. No hardware benchmark yet.
+- Planned M1–M14. No milestone completed.
