@@ -36,6 +36,7 @@ godot --headless --path game --import
 timeout 30 godot --headless --path game -s check.gd
 timeout 30 godot --headless --path game -s ../tools/session.gd
 timeout 30 godot --headless --path game -s ../tools/cockpit.gd
+timeout 30 godot --headless --path game -s ../tools/world.gd
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'
