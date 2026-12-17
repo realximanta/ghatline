@@ -1,2 +1,3 @@
 # M2 · feat/m2-vehicle-physics
 Verified dev/ghatline 7a6bb06989903f03061b2cc5b244edadd718b54d (PR #2). Owner drove M1 successfully, no measured FPS. Concerns: simple graphics and short world. M1 motion, session, headless smoke reproduced per docs/testing. Next implement fixed-step powertrain, tyre forces, suspension and repeatable M2 scenarios in game. See docs/adr/001-engine.md and tools/build.sh. No release.
+Verified 1388f03. New isolated game/dynamics.gd and kaveri.gd pass godot --headless --path game -s physics_tests.gd. Dry/wet 8.60/11.79 m. Next connect to scene, replace M1 integrator and add telemetry.
