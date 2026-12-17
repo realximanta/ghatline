@@ -1,0 +1,5 @@
+GHATLINE   /   Alpine compatibility test   /   M0
+Extract the whole ZIP. Keep the PCK beside Ghatline.exe and launch the EXE offline.
+W forward, S reverse, A/D turn, Space brake, C change view, R reset, Esc quit.
+The provisional test road resets after 1.11 km. Scenery has no collisions.
+Record the GPU driver, FPS and any visual glitches. No real-car accuracy claimed.

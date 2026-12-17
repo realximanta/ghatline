@@ -169,3 +169,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(delta: float) -> void:
 	info.text = "GHATLINE    /    M0    •    ALPINE TEST\n%03d km/h    %d FPS    %.1f ms    %d draws\nW S  drive    A D  steer    Space  brake    C  view    R  reset" % [absf(sim.speed)*3.6,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+	if Engine.get_process_frames() == 8 and OS.get_cmdline_user_args().has("--capture"):
+		await RenderingServer.frame_post_draw
+		var frame := get_viewport().get_texture().get_image()
+		get_tree().quit(frame.save_png(OS.get_cmdline_user_args()[-1]))

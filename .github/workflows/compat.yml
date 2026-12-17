@@ -1,0 +1,48 @@
+name: Compatibility
+on:
+  push:
+    branches: ['feat/**', 'dev/ghatline']
+    paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compatibility-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+      - run: bash tools/build.sh
+      - name: Mesa Compatibility frame
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a "$HOME/.cache/ghatline/godot" --audio-driver Dummy --path game --fixed-fps 60 -- --capture "$PWD/pass.png"
+          test -s pass.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Alpine-frame
+          path: pass.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M0-Windows-x64
+          path: out/
+          if-no-files-found: error
+  windows:
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GHATLINE-M0-Windows-x64
+      - shell: pwsh
+        run: |
+          $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
+          Get-Content smoke.log
+          if ($p.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern GHATLINE_SMOKE)) { throw 'Failed packaged smoke' }

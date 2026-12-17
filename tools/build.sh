@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+cache="$HOME/.cache/ghatline"
+mkdir -p "$cache" out
+(
+  cd "$cache"
+  if ! test -f installed; then
+    curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o sums
+    for file in Godot_v4.8-stable_{linux.x86_64.zip,export_templates.tpz}; do
+      curl -fsSL --retry 3 "$base/$file" -o "$file"
+      grep -F "$file" sums | sha512sum -c -
+    done
+    unzip -oq Godot_v4.8-stable_linux.x86_64.zip
+    mv Godot_v4.8-stable_linux.x86_64 godot
+    chmod +x godot
+    unzip -oq Godot_v4.8-stable_export_templates.tpz 'templates/windows*'
+    rm Godot_v4.8-stable_{linux.x86_64.zip,export_templates.tpz}
+    touch installed
+  fi
+)
+dest="$HOME/.local/share/godot/export_templates/4.8.stable"
+mkdir -p "$dest"
+cp "$cache"/templates/windows* "$dest/"
+export PATH="$cache:$PATH"
+godot --version | grep '^4.8.stable'
+test -s ASSETS.md
+# Reject new assets or extensions until reviewed and added to the allowlist.
+test -z "$(find game -type f ! -path '*/.godot/*' ! -name '*.gd' ! -name '*.uid' ! -name '*.tscn' ! -name project.godot ! -name export_presets.cfg)"
+for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
+  curl -fsSL --retry 3 "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/$file" -o "out/$file"
+  test -s "out/$file"
+done
+cp tools/PLAY.txt out/
+godot --headless --path game --import
+timeout 30 godot --headless --path game -s check.gd
+timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
+grep GHATLINE_SMOKE smoke.log
+godot --headless --path game --export-release 'Windows Desktop'
+test -s out/Ghatline.exe && test -s out/Ghatline.pck
