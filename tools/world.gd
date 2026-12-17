@@ -16,7 +16,7 @@ func _initialize() -> void:
 		for offset in [0.0,A.spur(s)]:
 			var p := A.point(s,offset)
 			var u := A.station(p)
-			worst = maxf(worst,absf(wrapf(u-s,-6000,6000)),)
+			worst = maxf(worst,absf(wrapf(u-s,-6000,6000)))
 			grade = maxf(grade,absf(A.slope(p,A.heading(s))))
 	print("length m ",A.route_length(0,12000)," branch m ",A.route_length(2250,3950,true)," peak grade rad ",grade," station error m ",worst)
 	expect(worst<0.01,"road query invertibility")

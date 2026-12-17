@@ -43,8 +43,8 @@ func house(s: float,x: float) -> void:
 	box(s,x,4.5,Vector3(8.05,1.5,9.1),Color("80492f"))
 	for side in [-1,1]:
 		box(s,x+side*2.28,6.0,Vector3(5.4,0.34,10.4),roof,side*0.47)
-		for j in range(1,6):
-			box(s,x,5.0+0.33*j,Vector3(8.8-j*1.43,0.36,9),Color("6d3c28"))
+	for j in range(1,6):
+		box(s,x,5.0+0.33*j,Vector3(8.8-j*1.43,0.36,9),Color("6d3c28"))
 	box(s+2,x+1,7,Vector3(0.84,2.2,0.83),Color("a49789"))
 	for z in [-2.9,0,2.9]:
 		for h in [1.2,3.7]:
@@ -73,7 +73,7 @@ func station(s: float) -> void:
 		box(s-17.24,7.4+row[0],5.4+row[1],Vector3(row[2],row[3],0.09),Color.WHITE)
 
 func ground(s: float,side: int,k: int) -> Vector3:
-	var span: float = [0,30,56,93,135,188,249,335,425][k]
+	var span: float = [5.25,30,56,93,135,188,249,335,425][k]
 	var hill := 32*sin(s*0.009+side)+16*sin(s*0.042+side)+7*sin(s*0.078)
 	var height: float = [-0.12,-0.16,3,12,32,63,95,154,193][k]
 	height += hill*maxf(0,k-2)*0.26
@@ -84,7 +84,7 @@ func ground(s: float,side: int,k: int) -> Vector3:
 	if A.tunnel(s) or A.tunnel(s-1):
 		height += 35*clampf((5-k)*0.5,0,1)
 		if k==0:
-			span = 6.0
+			span = 6.3
 	return A.point(s,span*side,height)
 
 func landscape(s: int,t: int,side: int) -> void:
@@ -114,6 +114,20 @@ func pine(s: float,x: float,h: float) -> void:
 		var b := TAU*(k+1)/7
 		triangle(shadow,shadow+Vector3(cos(a)*2.6,0,sin(a)*1.7),shadow+Vector3(cos(b)*2.6,0,sin(b)*1.7),Color("586f43"))
 
+func portal(s: float,edge: int) -> void:
+	# The opening is wider than the deck. Cliffs start outside both shoulders.
+	for side in [-1,1]:
+		box(s,side*7.4,3.8,Vector3(3.8,8.3,2.1),Color("727975"))
+		box(s+edge*1.1,side*5.66,3.2,Vector3(0.46,6.7,0.26),Color("e7e4d7"))
+		for k in 4:
+			box(s+edge*1.27,side*5.63,0.48+k*0.65,Vector3(0.48,0.31,0.08),Color("d56b26"))
+		box(s+edge*1.28,side*4.3,6,Vector3(0.4,0.26,0.08),Color("97ef83"))
+	box(s,0,7.58,Vector3(19,2.4,2.3),Color("787e7c"))
+	box(s+edge*1.17,0,6.42,Vector3(11.8,0.34,0.25),Color("e4e3d1"))
+	box(s,0,8.9,Vector3(20,0.4,2.6),Color("454c4d"))
+	for i in range(5):
+		box(s-edge*(i+1),0,10.4+2.8*i,Vector3(19+3*i,3.2,3.6),Color("555f59").lightened(i*0.04))
+
 func build(id: int) -> void:
 	rng.seed = 4440+id
 	for s in range(id*200,id*200+200,5):
@@ -128,6 +142,9 @@ func build(id: int) -> void:
 		ribbon(s,t,-5.5,5.5,-0.036,Color("a29a86"))
 		if s%10==0:
 			ribbon(s,s+3,-0.067,0.067,0.016,Color("f8edd1"))
+		if not tunnel and not bridge and not wet:
+			for track in [-3.1,-1.25,1.25,3.1]:
+				ribbon(s,t,track-0.31,track+0.31,0.004,Color("434648"))
 		if A.spur(s+2.5)>0:
 			ribbon(s,t,-3.5,3.5,-0.022,Color("b49971"),true)
 			for lane in [-1,1]:
@@ -137,10 +154,18 @@ func build(id: int) -> void:
 		if s in [380,7600]:
 			station(s)
 		if bridge:
+			for k in 6:
+				var side := 1 if k%2==0 else -1
+				var d := 7+int(absf(sin(s*1.37+k))*76)
+				ribbon(s,s+1.3,d*side,d*side+3,-8.94,Color("71aeb4"))
 			ribbon(s,t,-140,140,-9,Color("307d90"))
 			ribbon(s,t,-5.6,5.6,-0.22,Color("aaa9a0"))
 			if s%20==0:
 				box(s,0,-5.4,Vector3(6,10.5,2.4),Color("878b89"))
+		if s in [1540,8440]:
+			portal(s,-1)
+		if s in [1800,8760]:
+			portal(s,1)
 		if tunnel:
 			ribbon(s,t,-6.2,6.2,6.4,Color("383e44"))
 			ribbon(s,t,-6.5,6.5,6.9,Color("495b45"))
@@ -176,5 +201,9 @@ func build(id: int) -> void:
 				continue
 			if A.forecourt(s) and side>0:
 				continue
+			if side>0 and A.spur(s)>35:
+				pine(s,A.spur(s)+rng.randf_range(11,24),rng.randf_range(6,14))
+				if s%15==0:
+					pine(s,rng.randf_range(14,A.spur(s)-11),rng.randf_range(5,9))
 			if rng.randf()<0.59 and (side<0 or A.spur(s)==0):
 				pine(s,side*rng.randf_range(11,28),rng.randf_range(5,14))

@@ -148,7 +148,7 @@ func _ready() -> void:
 	env.ambient_light_color = Color("d9e9fc")
 	env.ambient_light_energy = 0.52
 	env.fog_enabled = true
-	env.fog_density = 0.0027
+	env.fog_density = 0.00235
 	env.fog_light_color = Color("bed3df")
 	world.environment = env
 	add_child(world)
@@ -246,7 +246,9 @@ func handle(code: int) -> void:
 		set_view()
 	match code:
 		KEY_N: nav.mode = (nav.mode+1)%3
-		KEY_F2: remap = 0
+		KEY_F2:
+			nav.mode = 0
+			remap = 0
 		KEY_M: sim.assist = not sim.assist
 		KEY_F6: sim.toggle_log()
 		KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(code-KEY_0)
@@ -278,7 +280,10 @@ func reset() -> void:
 		sim.gear = 0
 	place(s)
 	if nav.fuel<=0:
-		nav.fuel = 1.0
+		sim.running = false
+		sim.engine = 0
+		place(380)
+		sim.position += Alps.right(380)*11
 
 func _physics_process(dt: float) -> void:
 	if not driving:
@@ -342,8 +347,8 @@ func _process(delta: float) -> void:
 	if nav.visible:
 		nav.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
 		nav.queue_redraw()
-	cluster.visible = cockpit and driving and remap<0
-	hud.visible = driving and not cluster.visible
+	cluster.visible = cockpit and driving and remap<0 and nav.mode!=1
+	hud.visible = driving and not cluster.visible and (nav.mode!=1 or remap>=0)
 	if cluster.visible:
 		cluster.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
 		if DisplayServer.get_name()!="headless":
@@ -356,7 +361,7 @@ func _process(delta: float) -> void:
 	var mode := "Auto clutch" if sim.assist else "Manual"
 	var status := "%04d rpm" % sim.rpm if sim.running else "I  START ENGINE"
 	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",kit.odometer,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
-	if absf(sim.speed)<1:
+	if absf(sim.speed)<1 and not capture:
 		info.text += "\n%s gas   %s brake   %s/%s steer   %s/%s shift   B reverse   C view\nM clutch mode   %s clutch   %s handbrake   F2 bind   R reset" % [OS.get_keycode_string(action_keys[0]),OS.get_keycode_string(action_keys[1]),OS.get_keycode_string(action_keys[2]),OS.get_keycode_string(action_keys[3]),OS.get_keycode_string(action_keys[6]),OS.get_keycode_string(action_keys[7]),OS.get_keycode_string(action_keys[4]),OS.get_keycode_string(action_keys[5])]
 	if capture and Engine.get_process_frames() in [8,16,36,44,52,60,68,76,84,92]:
 		var index := Engine.get_process_frames()
