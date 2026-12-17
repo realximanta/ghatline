@@ -8,6 +8,11 @@ var info := Label.new()
 var batches := {}
 var cockpit := false
 var ticks := 0
+var menu := preload("res://menu.gd").new()
+var hud := PanelContainer.new()
+var wheel := MeshInstance3D.new()
+var driving := false
+var capture := OS.get_cmdline_user_args().has("--capture")
 var smoke := OS.get_cmdline_user_args().has("--smoke")
 
 func shape(parent: Node3D, mesh: Mesh, tint: String, p: Vector3, size: Vector3, angle := 0.0) -> void:
@@ -73,8 +78,8 @@ func build_pass() -> void:
 				block(tree+Vector3.UP*h*(0.35+j*0.21),Vector3(w,h*0.35,w),["18423b","24574a","36705a"][j],0.78)
 	for i in range(-3,26):
 		for side in [-1,1]:
-			var base := Vector3(side*130+22,-12,-i*54)
-			var h := rng.randf_range(85,196)
+			var base := Vector3(side*190+22,-12,-i*54)
+			var h := rng.randf_range(64,145)
 			for j in 2:
 				var peak := CylinderMesh.new()
 				peak.radial_segments = 7
@@ -82,7 +87,7 @@ func build_pass() -> void:
 				peak.bottom_radius = 1
 				peak.height = 1
 				var f := 1.0 if j == 0 else 0.29
-				shape(self,peak,"667982" if j == 0 else "eef6fa",base+Vector3.UP*(h*(1-f/2)+j),Vector3(103,h,104)*f)
+				shape(self,peak,"667982" if j == 0 else "eef6fa",base+Vector3.UP*(h*(1-f/2)+j),Vector3(126,h,112)*f)
 	bake()
 
 func build_car() -> void:
@@ -100,7 +105,25 @@ func build_car() -> void:
 			tyre.bottom_radius = 0.3
 			shape(body,tyre,"191d20",Vector3(side*0.77,0.32,z),Vector3.ONE)
 			body.get_child(-1).rotation.z = PI/2
+	shape(body,BoxMesh.new(),"222c30",Vector3(0,0.33,0.87),Vector3(1.66,0.15,0.12))
+	shape(body,BoxMesh.new(),"141f24",Vector3(0,0.95,0.62),Vector3(1.46,0.03,0.1))
+	shape(body,BoxMesh.new(),"ff4333",Vector3(0,1.4,0.59),Vector3(0.52,0.045,0.03))
+	for side in [-1,1]:
+		shape(body,BoxMesh.new(),"d84522",Vector3(side*0.75,1.16,0.55),Vector3(0.12,0.58,0.12))
+		shape(body,BoxMesh.new(),"141f24",Vector3(side*0.94,1.02,-1.73),Vector3(0.25,0.12,0.16))
 	body.add_child(camera)
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.157
+	rim.outer_radius = 0.18
+	var rubber := StandardMaterial3D.new()
+	rubber.albedo_color = Color("22292c")
+	rim.material = rubber
+	wheel.mesh = rim
+	wheel.rotation.x = 1.25
+	wheel.position = Vector3(0.34,0.975,-1.86)
+	body.add_child(wheel)
+	shape(body,BoxMesh.new(),"22292c",Vector3(0,0.885,-2.13),Vector3(1.5,0.16,0.38))
+	shape(body,BoxMesh.new(),"26343a",Vector3(0.34,0.99,-1.86),Vector3(0.32,0.05,0.055))
 	camera.far = 420
 	set_view()
 
@@ -126,7 +149,7 @@ func _ready() -> void:
 	add_child(sun)
 	build_pass()
 	build_car()
-	var panel := PanelContainer.new()
+	var panel := hud
 	add_child(panel)
 	panel.position = Vector2(14,14)
 	var style := StyleBoxFlat.new()
@@ -137,15 +160,37 @@ func _ready() -> void:
 	info.add_theme_font_size_override("font_size",14)
 	info.modulate = Color("fff4df")
 
+	add_child(menu)
+	menu.drive.connect(start)
+	hud.hide()
+	if smoke:
+		start()
+
+func start() -> void:
+	menu.hide()
+	hud.show()
+	driving = true
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_pressed() and not event.is_echo():
+		if event.keycode == KEY_ESCAPE:
+			if driving:
+				driving = false
+				hud.hide()
+				menu.show()
+				menu.launch.text = "Resume drive     →"
+				menu.launch.grab_focus()
+			else:
+				start()
+			return
+		if not driving:
+			return
 		if event.keycode == KEY_C:
 			cockpit = not cockpit
 			set_view()
 		if event.keycode == KEY_R:
 			reset()
-		if event.keycode == KEY_ESCAPE:
-			get_tree().quit()
+
 
 func reset() -> void:
 	sim = Motion.new()
@@ -153,6 +198,8 @@ func reset() -> void:
 	body.reset_physics_interpolation()
 
 func _physics_process(dt: float) -> void:
+	if not driving:
+		return
 	var drive := float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
 	var steer := float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
 	if smoke:
@@ -168,8 +215,16 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -12 and camera.current else 5)
 
 func _process(delta: float) -> void:
-	info.text = "GHATLINE    /    M0    •    ALPINE TEST\n%03d km/h    %d FPS    %.1f ms    %d draws\nW S  drive    A D  steer    Space  brake    C  view    R  reset" % [absf(sim.speed)*3.6,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
-	if Engine.get_process_frames() == 8 and OS.get_cmdline_user_args().has("--capture"):
+	info.text = "GHATLINE    /    M1    •    KAVERI     /     ESC MENU\n%03d km/h    %d FPS    %.1f ms    %d draws\nW S  drive    A D  steer    Space  brake    C  view    R  reset" % [absf(sim.speed)*3.6,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+	if capture and Engine.get_process_frames() in [8,16,24]:
+		var index := Engine.get_process_frames()
+		var folder := OS.get_cmdline_user_args()[-1]
 		await RenderingServer.frame_post_draw
-		var frame := get_viewport().get_texture().get_image()
-		get_tree().quit(frame.save_png(OS.get_cmdline_user_args()[-1]))
+		var result := get_viewport().get_texture().get_image().save_png(folder + "/view%d.png" % index)
+		if result != OK or index == 24:
+			get_tree().quit(result)
+		elif index == 8:
+			start()
+		else:
+			cockpit = true
+			set_view()

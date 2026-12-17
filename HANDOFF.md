@@ -1,2 +1,3 @@
 # M1 · feat/m1-game-foundation
 Last verified integration aedc0e7496f8d425a8d45a2ef0024437b41e7b69. M0 Windows x64 build and smoke passed on Actions run 50110660293. See docs/testing/README.md for commands, tools/PLAY.txt for keys, docs/adr/001-engine.md for Godot decision. M0 uses game/pass.gd and game/motion.gd with simple planar motion, no collisions. Next add graphics and session menu, driver view, improve compact hatch and retest CI. Require physical owner drive before M2.
+Menu and cockpit implemented. Verified M1 base 62d5787. Next inspect three CI frames and test pause and resolution changes.
