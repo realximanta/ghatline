@@ -14,7 +14,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation",10)
 	add_child(box)
-	line(box,"01    /    ALPINE PASS       +       M2",13,"b9e89a")
+	line(box,"01    /    ALPINE PASS       +       M3",13,"b9e89a")
 	line(box,"GHATLINE",36,"fff6e5")
 	line(box,"Every road. Every gear. Every journey.",14,"e4e7dc")
 	line(box,"\nKaveri  1.0    /    Indian compact    /    RHD\n3.6 km    •    5-speed manual",14,"cfdbd5")

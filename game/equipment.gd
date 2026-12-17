@@ -143,6 +143,8 @@ func update(dt: float, sim, brake: float, honking: bool) -> void:
 	beam.spot_angle = 23 if lights==2 else 36
 	beam.rotation.x = -0.065 if lights==2 else -0.15
 	beam.light_energy = 12 if lights==2 else 6
+	if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--capture"):
+		return
 	if sim.running or crank>0:
 		motor.pitch_scale = clampf(sim.rpm/2400.0,0.25,3.0)
 		motor.volume_db = -13+6*sim.throttle

@@ -10,6 +10,14 @@ var camera := Camera3D.new()
 var info := Label.new()
 var batches := {}
 var cockpit := false
+var bonnet := false
+var kit := preload("res://equipment.gd").new()
+var cluster := preload("res://cluster.gd").new()
+var braking := 0.0
+var pad := -1
+var action_keys := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_H,KEY_Q,KEY_E]
+var defaults := action_keys.duplicate()
+var remap := -1
 var ticks := 0
 var menu := preload("res://menu.gd").new()
 var hud := PanelContainer.new()
@@ -189,6 +197,7 @@ func build_car() -> void:
 	shape(body,BoxMesh.new(),"182125",Vector3(0.08,1.015,0.641),Vector3(0.68,0.026,0.024))
 	body.get_child(-1).rotation.z = 0.12
 	body.add_child(camera)
+	body.add_child(kit)
 	var rim := TorusMesh.new()
 	rim.inner_radius = 0.157
 	rim.outer_radius = 0.18
@@ -207,8 +216,8 @@ func build_car() -> void:
 	set_view()
 
 func set_view() -> void:
-	camera.position = Vector3(0.34,1.21,-1.51) if cockpit else Vector3(0,3.1,6.3)
-	camera.rotation.x = -0.06 if cockpit else -0.23
+	camera.position = Vector3(0.34,1.21+kit.seat,-1.51) if cockpit else (Vector3(0,1.08,-2.3) if bonnet else Vector3(0,3.1,6.3))
+	camera.rotation = Vector3(-0.06 if cockpit or bonnet else -0.23,0,0)
 	camera.fov = 68 if cockpit else 56
 
 func _ready() -> void:
@@ -246,7 +255,18 @@ func _ready() -> void:
 	info.add_theme_font_size_override("font_size",14)
 	info.modulate = Color("fff4df")
 
+	cluster.scene = self
+	cluster.kit = kit
+	cluster.sim = sim
+	cluster.hide()
+	add_child(cluster)
 	add_child(menu)
+	if not smoke and not capture:
+		sim.running = false
+		sim.engine = 0
+	var config := ConfigFile.new()
+	if config.load("user://controls.cfg")==OK:
+		action_keys = config.get_value("keyboard","keys",defaults)
 	menu.drive.connect(start)
 	hud.hide()
 	if smoke:
@@ -257,12 +277,50 @@ func start() -> void:
 	hud.show()
 	driving = true
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		var mapping := {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_A:KEY_I,JOY_BUTTON_B:KEY_K,JOY_BUTTON_X:KEY_C,JOY_BUTTON_Y:KEY_B,JOY_BUTTON_LEFT_SHOULDER:KEY_Q,JOY_BUTTON_RIGHT_SHOULDER:KEY_E,JOY_BUTTON_DPAD_LEFT:KEY_Z,JOY_BUTTON_DPAD_RIGHT:KEY_X,JOY_BUTTON_DPAD_UP:KEY_L,JOY_BUTTON_DPAD_DOWN:KEY_J,JOY_BUTTON_BACK:KEY_R}
+		if event.button_index in mapping and (driving or event.button_index==JOY_BUTTON_START):
+			handle(mapping[event.button_index])
+			get_viewport().set_input_as_handled()
+	if driving and event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		camera.rotation.y = clampf(camera.rotation.y-event.relative.x*0.004,-1.2,1.2)
+		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.004,-0.48,0.4)
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed:
+		set_view()
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_pressed() and not event.is_echo():
+		if remap>=0:
+			if event.keycode==KEY_ESCAPE:
+				remap = -1
+				action_keys = defaults.duplicate()
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
+				action_keys[remap] = event.keycode
+				remap += 1
+			if remap==8 or remap==-1:
+				var config := ConfigFile.new()
+				config.set_value("keyboard","keys",action_keys)
+				config.save("user://controls.cfg")
+				remap = -1
+			return
+		var index := action_keys.find(event.keycode)
+		if index>=0:
+			handle(defaults[index])
+		elif event.keycode not in defaults:
+			handle(event.keycode)
+
+func handle(code: int) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
 	if event.is_pressed() and not event.is_echo():
 		if event.keycode == KEY_ESCAPE:
 			if driving:
 				driving = false
 				hud.hide()
+				kit.silence()
+				cluster.hide()
 				menu.show()
 				menu.launch.text = "Resume drive     →"
 				menu.launch.grab_focus()
@@ -271,7 +329,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			return
 		if not driving:
 			return
+		kit.command(event.keycode,sim)
+		if event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
+			set_view()
 		match event.keycode:
+			KEY_F2: remap = 0
 			KEY_M: sim.assist = not sim.assist
 			KEY_F6: sim.toggle_log()
 			KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(event.keycode-KEY_0)
@@ -279,7 +341,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			KEY_Q: sim.select(sim.gear-1)
 			KEY_E: sim.select(sim.gear+1)
 		if event.keycode == KEY_C:
-			cockpit = not cockpit
+			bonnet = cockpit
+			cockpit = not cockpit and not bonnet and camera.position.z>0
 			set_view()
 		if event.keycode == KEY_R:
 			reset()
@@ -290,6 +353,9 @@ func reset() -> void:
 	if sim.record:
 		sim.toggle_log()
 	sim = Motion.new()
+	cluster.sim = sim
+	kit.crank = 0
+	kit.signal_dir = 0
 	sim.assist = assisted
 	if not assisted:
 		sim.gear = 0
@@ -299,15 +365,33 @@ func reset() -> void:
 func _physics_process(dt: float) -> void:
 	if not driving:
 		return
-	var drive := float(Input.is_key_pressed(KEY_W))
-	var steer := float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
+	if remap>=0:
+		kit.silence()
+		return
+	var pads := Input.get_connected_joypads()
+	pad = -1 if pads.is_empty() else pads[0]
+	var drive := float(Input.is_key_pressed(action_keys[0]))
+	var steer := float(Input.is_key_pressed(action_keys[2]))-float(Input.is_key_pressed(action_keys[3]))
 	if smoke:
 		drive = 1
 	ticks += 1
-	var brake := float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_SPACE))
+	var brake := float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_SPACE))
+	var clutch := float(Input.is_key_pressed(action_keys[4]))
+	var hand := Input.is_key_pressed(action_keys[5])
+	if pad>=0:
+		var axis := Input.get_joy_axis(pad,JOY_AXIS_LEFT_X)
+		if absf(axis)>0.14:
+			steer = -signf(axis)*(absf(axis)-0.14)/0.86
+		drive = maxf(drive,Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_RIGHT))
+		brake = maxf(brake,Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_LEFT))
+		hand = hand or Input.is_joy_button_pressed(pad,JOY_BUTTON_RIGHT_STICK)
+		if Input.is_joy_button_pressed(pad,JOY_BUTTON_LEFT_STICK):
+			clutch = 1
+	braking = brake
 	sim.update_surface(centerline(-sim.position.z))
-	sim.step(dt,drive,brake,steer,float(Input.is_key_pressed(KEY_SHIFT)),Input.is_key_pressed(KEY_I),Input.is_key_pressed(KEY_H))
+	sim.step(dt,drive,brake,steer,clutch,kit.crank>0,hand)
 	sim.log_tick()
+	kit.update(dt,sim,brake,Input.is_key_pressed(KEY_G))
 	for lamp in brake_lamps:
 		lamp.albedo_color = Color(2.8,0.16,0.06) if brake>0 else Color("a32317")
 	if sim.position.z < -3600 or sim.position.z > 65 or absf(sim.position.x)>90:
@@ -326,12 +410,22 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
+	cluster.visible = cockpit and driving and remap<0
+	hud.visible = driving and not cluster.visible
+	if cluster.visible:
+		cluster.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
+		if DisplayServer.get_name()!="headless":
+			kit.rear_views()
+		cluster.queue_redraw()
+	if remap>=0:
+		info.text = "Press a key for " + ["gas","brake","left","right","clutch","handbrake","downshift","upshift"][remap] + "    Esc restores defaults"
+		return
 	var gear_name := ["R","N","1","2","3","4","5"][sim.gear+1] as String
 	var mode := "Auto clutch" if sim.assist else "Manual"
-	var status := "%04d rpm" % sim.rpm if sim.running else "STALL   Shift + I"
+	var status := "%04d rpm" % sim.rpm if sim.running else "I  START ENGINE"
 	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",maxf(0,-sim.position.z),Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
 	if absf(sim.speed)<1:
-		info.text += "\nW gas   S brake   A/D turn   Q/E shift   B reverse   C view\nM clutch mode   Shift clutch   I starter   H handbrake   R reset"
+		info.text += "\n%s gas   %s brake   %s/%s steer   %s/%s shift   B reverse   C view\nM clutch mode   %s clutch   %s handbrake   F2 bind   R reset" % [OS.get_keycode_string(action_keys[0]),OS.get_keycode_string(action_keys[1]),OS.get_keycode_string(action_keys[2]),OS.get_keycode_string(action_keys[3]),OS.get_keycode_string(action_keys[6]),OS.get_keycode_string(action_keys[7]),OS.get_keycode_string(action_keys[4]),OS.get_keycode_string(action_keys[5])]
 	if capture and Engine.get_process_frames() in [8,16,24,32,40]:
 		var index := Engine.get_process_frames()
 		var folder := OS.get_cmdline_user_args()[-1]
