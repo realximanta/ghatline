@@ -34,7 +34,14 @@ func block(p: Vector3, size: Vector3, tint: String, angle := 0.0) -> void:
 func bake() -> void:
 	for tint in batches:
 		var group := MultiMeshInstance3D.new()
-		var mesh := BoxMesh.new()
+		var mesh: Mesh = BoxMesh.new()
+		if tint in ["18423b","24574a","36705a"]:
+			var crown := CylinderMesh.new()
+			crown.radial_segments = 7
+			crown.top_radius = 0
+			crown.bottom_radius = 0.55
+			crown.height = 1.6
+			mesh = crown
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(tint)
 		mesh.material = mat
@@ -120,15 +127,17 @@ func build_car() -> void:
 	rim.material = rubber
 	wheel.mesh = rim
 	wheel.rotation.x = 1.25
-	wheel.position = Vector3(0.34,0.975,-1.86)
+	wheel.position = Vector3(0.34,1.005,-1.98)
 	body.add_child(wheel)
-	shape(body,BoxMesh.new(),"22292c",Vector3(0,0.885,-2.13),Vector3(1.5,0.16,0.38))
-	shape(body,BoxMesh.new(),"26343a",Vector3(0.34,0.99,-1.86),Vector3(0.32,0.05,0.055))
+	shape(body,BoxMesh.new(),"22292c",Vector3(0,0.81,-2.13),Vector3(1.63,0.3,0.55))
+	shape(wheel,BoxMesh.new(),"26343a",Vector3.ZERO,Vector3(0.32,0.055,0.05))
+	shape(wheel,BoxMesh.new(),"1a252a",Vector3(0,0,0.07),Vector3(0.045,0.05,0.18))
+	shape(body,BoxMesh.new(),"242929",Vector3(0,0.04,-1),Vector3(1.59,0.008,3.45))
 	camera.far = 420
 	set_view()
 
 func set_view() -> void:
-	camera.position = Vector3(0.34,1.24,-1.43) if cockpit else Vector3(0,3.1,6.3)
+	camera.position = Vector3(0.34,1.21,-1.51) if cockpit else Vector3(0,3.1,6.3)
 	camera.rotation.x = -0.06 if cockpit else -0.23
 	camera.fov = 68 if cockpit else 56
 
@@ -208,6 +217,7 @@ func _physics_process(dt: float) -> void:
 	sim.step(dt,drive,float(Input.is_key_pressed(KEY_SPACE)),steer)
 	if sim.position.z < -1110 or sim.position.z > 65 or absf(sim.position.x)>90:
 		reset()
+	wheel.basis = Basis(Vector3.RIGHT,1.25) * Basis(Vector3.UP,sim.rack*12.0)
 	body.position = sim.position
 	body.rotation.y = sim.yaw
 	if smoke and ticks == 180:
