@@ -4,3 +4,4 @@
 - M2 completed, PR #3 merged and owner PC test reported. Implemented drivetrain, four-wheel dynamics, test track and telemetry. Tested Linux solver, session and frame scheduling. See docs/testing/M2.md.
 - Owner feedback on simple art and limited world led to longer road, new scenery, variable grip and suspension markers. Full streamed world remains M4.
 - M3 in progress. No M2 FPS or latency figures supplied.
+M3 implemented for testing. Run 50118563707 passed. Owner drive pending. Remaining limitations and reproduction in docs/testing/M3.md.
