@@ -1,4 +1,4 @@
-GHATLINE M5  /  Windows x64  /  Kaveri
+GHATLINE M6  /  Windows x64  /  Kaveri
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -14,7 +14,14 @@ RT gas, LT brake, left stick steer, LB/RB shift, stick clicks clutch/handbrake,
 D-pad left/right indicators, up lights, down wipers. Back resets.
 13.2 km loop. N cycles navigation. At a pump stop, tap K and hold F. R recovers on the main road.
 
-M5 traffic: the menu offers Off, Light (default), Normal and Busy. Try Light on older PCs.
+Traffic: the menu offers Off, Light (default), Normal and Busy. Try Light on older PCs.
 Untick Traffic fines in the menu to practise without penalties.
 Keep right in Val Sera. Watch posted limits and the HUD. Stop at red signals
 and STOP signs, yield before merging, and slow down before entering a village.
+
+M6 weather: in Free Roam, choose Weather, Start Time and Day Length before
+starting. Try Rain at Dusk for a first run, or Snow in daylight to feel the
+difference in grip. Auto lets the weather change during a drive. Frozen holds
+the time of day; it does not freeze your car. J toggles wipers; L toggles lights.
+If falling rain or snow slows your PC, untick Rain / snow FX. It only switches
+off the visible particles: road grip, visibility and traffic still respond.

@@ -1,10 +1,10 @@
-# M5 · feat/m5-traffic · draft PR #6
+# M6 · feat/m6-weather · draft PR #7
 
-M4 was owner-tested and merged in dev/ghatline at 0c8c53a. M5 uses that base. Main, tags and releases were not changed. See docs/testing/M5.md for the physical-PC checklist.
+Base: M5 merged in 2b3b75c after the owner tested it on Windows. Previous M6 checkpoint: 303f4b2. No merge, tag or release.
 
-Godot 4.8 Compatibility. Run `bash tools/build.sh`; it runs the original physics/session/cockpit/world/streaming/lap checks, the road-rule suites and playable-scene integration, then exports the Windows build. The CI Windows job smoke-tests the packaged exe and PCK.
+Godot 4.8 Compatibility. Run `bash tools/build.sh` for the original regression suites, M6 weather model, wet/snow/ice braking, sky, precipitation, audio and playable-scene tests, cold drive smoke and Windows export. See docs/testing/M6.md for physical PC validation.
 
-- Traffic modules manage bounded simulated main-road and gravel-route traffic, with off/light/medium/busy settings and a pooled renderer.
-- The Larch side road is driveable; its junctions have physical markings, signs and lights. Ambient AI uses the main and gravel routes, not the Larch connector.
-- Directional limits drive the signs, NPC rules and HUD. Optional warnings and fines are local gameplay feedback. No full police, economy or vehicle collision/damage simulation is included.
-- Real Windows hardware, FPS and steering performance still need owner validation; neither headless testing nor a packaged smoke establishes that acceptance.
+- Weather is offline and advances with game time, with selectable presets, start time, day length and a Weather FX toggle in the pause menu.
+- Fog, sun, sky and fixed-cost precipitation are separate from M5's terrain. Wetness, snow and freezing temperatures affect grip; traffic adapts without changing the posted speed limit.
+- Weather ambience uses procedural audio. The V12-style engine preset is not part of M6. Engine thermals and deeper wear belong to M7.
+- Verify visual and audio quality on the owner's PC after downloading the exact-head Windows package. Do not infer physical FPS from CI.

@@ -8,3 +8,4 @@
 - M3 cold start and shutdown, switch panel, lamps, driver door and window, three mirrors, synthesized audio, gamepad and keyboard configuration.
 - M4 Val Sera loop, gravel alternative, mountain villages, viaducts, tunnels, fuel stops, streamed trees and terrain, route map and local recovery.
 - M5 adds configurable continental right-hand AI traffic, Larch junctions, controls and speed-zone signs, and optional traffic warnings and fines.
+- M6 adds day/night and selectable forecasts, fog, rain and snow, wet/snow/ice traction, slower traffic in poor visibility, and original weather ambience.

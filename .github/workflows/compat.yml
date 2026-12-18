@@ -26,11 +26,11 @@ jobs:
           test -s view8.png && test -s view16.png && test -s view24.png && test -s view32.png && test -s view40.png && test -s view56.png && test -s view80.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M5-Alpine-frames
+          name: GHATLINE-M6-Alpine-frames
           path: view*.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M5-Windows-x64
+          name: GHATLINE-M6-Windows-x64
           path: out/
           if-no-files-found: error
   windows:
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M5-Windows-x64
+          name: GHATLINE-M6-Windows-x64
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
