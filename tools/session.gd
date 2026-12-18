@@ -40,8 +40,9 @@ func verify() -> void:
 	if scene.sim.position.z >= origin.z:
 		quit(5)
 		return
+	var recovery_station := preload("res://alps.gd").station(scene.sim.position)
 	key(scene, KEY_R)
-	if scene.sim.speed != 0 or scene.sim.position != Vector3.ZERO:
+	if scene.sim.speed != 0 or scene.sim.position.distance_to(scene.Alps.point(recovery_station))>0.01:
 		quit(6)
 		return
 	key(scene, KEY_M)
@@ -74,9 +75,8 @@ func verify() -> void:
 		quit(11)
 		return
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	scene.sim.position.z = -600
-	scene.sim.position.x = scene.centerline(600)
-	scene.sim.update_surface(scene.centerline(600))
+	scene.sim.position = scene.Alps.point(600)
+	scene.Alps.sample(scene.sim)
 	if scene.sim.surface != "Wet":
 		quit(12)
 		return

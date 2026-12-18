@@ -1,0 +1,109 @@
+extends Node3D
+const A = preload("res://alps.gd")
+const Cell = preload("res://cell.gd")
+var active := {}
+var pending := {}
+var material := StandardMaterial3D.new()
+var cube := BoxMesh.new()
+var cone := CylinderMesh.new()
+var last_cell := -1
+var target := []
+var built := 0
+
+func _init() -> void:
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone.radial_segments = 7
+	cone.top_radius = 0
+	cone.bottom_radius = 1
+	cone.height = 1
+	cone.material = material
+	cube.material = material
+
+func batch(parent: Node3D, mesh: Mesh, items: Array) -> void:
+	if items.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = items.size()
+	for i in items.size():
+		mm.set_instance_transform(i,items[i][0])
+		mm.set_instance_color(i,items[i][1])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	parent.add_child(node)
+
+func install(id: int,data: RefCounted) -> void:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = data.verts
+	arr[Mesh.ARRAY_NORMAL] = data.normals
+	arr[Mesh.ARRAY_COLOR] = data.colors
+	var node := MeshInstance3D.new()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	node.mesh = mesh
+	node.material_override = material
+	add_child(node)
+	batch(node,cube,data.boxes)
+	batch(node,cone,data.pines)
+	active[id] = [node,data.solids]
+	built += 1
+
+func load_at(s: float,direction := 1,instant := false) -> void:
+	var id := posmod(floori(s/A.CELL),A.COUNT)
+	if id!=last_cell or instant:
+		last_cell = id
+		target.clear()
+		for step in [0,1,-1,2,-2,3,-3,4]:
+			target.append(posmod(id+direction*step,A.COUNT))
+		for old in active.keys():
+			if not old in target:
+				active[old][0].queue_free()
+				active.erase(old)
+	for key in pending.keys():
+		var job: int = pending[key][0]
+		if instant or WorkerThreadPool.is_task_completed(job):
+			WorkerThreadPool.wait_for_task_completion(job)
+			if key in target:
+				install(key,pending[key][1])
+			pending.erase(key)
+	for key in target:
+		if active.has(key) or pending.has(key):
+			continue
+		var data := Cell.new()
+		if instant:
+			data.build(key)
+			install(key,data)
+		elif pending.size()<2:
+			pending[key] = [WorkerThreadPool.add_task(data.build.bind(key)),data]
+
+func _exit_tree() -> void:
+	for pair in pending.values():
+		WorkerThreadPool.wait_for_task_completion(pair[0])
+
+func constrain(car,s: float) -> void:
+	var x := A.offset_at(car.position,s)
+	var min_x := -29.0
+	var max_x := 29.0+A.spur(s)
+	if A.bridge(s) or A.tunnel(s):
+		min_x = -4.3
+		max_x = 4.3
+	if x<min_x or x>max_x:
+		car.position += A.right(s)*(clampf(x,min_x,max_x)-x)
+		car.speed *= 0.86
+		car.lateral = 0
+	for delta in [-1,0,1]:
+		var key := posmod(floori(s/200)+delta,A.COUNT)
+		if not active.has(key):
+			continue
+		for item in active[key][1]:
+			var diff: Vector3 = car.position-item[0]
+			diff.y = 0
+			var radius: float = item[1]+1.0
+			if diff.length_squared()<radius*radius:
+				car.position += diff.normalized()*(radius-diff.length())
+				car.speed *= -0.12
+				car.lateral = 0

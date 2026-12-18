@@ -8,7 +8,9 @@ var brake_lamps := []
 var body := Node3D.new()
 var camera := Camera3D.new()
 var info := Label.new()
-var batches := {}
+const Alps = preload("res://alps.gd")
+var terrain := preload("res://stream.gd").new()
+var nav := preload("res://navigator.gd").new()
 var cockpit := false
 var bonnet := false
 var kit := preload("res://equipment.gd").new()
@@ -39,120 +41,14 @@ func shape(parent: Node3D, mesh: Mesh, tint: String, p: Vector3, size: Vector3, 
 	node.scale = size
 	node.rotation.y = angle
 
-func block(p: Vector3, size: Vector3, tint: String, angle := 0.0) -> void:
-	if not batches.has(tint):
-		batches[tint] = []
-	batches[tint].append(Transform3D(Basis(Vector3.UP, angle).scaled_local(size), p))
-
-func bake() -> void:
-	for tint in batches:
-		var group := MultiMeshInstance3D.new()
-		var mesh: Mesh = BoxMesh.new()
-		if tint in ["18423b","24574a","36705a"]:
-			var crown := CylinderMesh.new()
-			crown.radial_segments = 7
-			crown.top_radius = 0
-			crown.bottom_radius = 0.55
-			crown.height = 1.6
-			mesh = crown
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(tint)
-		mesh.material = mat
-		var data := MultiMesh.new()
-		data.transform_format = MultiMesh.TRANSFORM_3D
-		data.mesh = mesh
-		data.instance_count = batches[tint].size()
-		for i in data.instance_count:
-			data.set_instance_transform(i, batches[tint][i])
-		group.multimesh = data
-		add_child(group)
-	batches.clear()
-
-func centerline(distance: float) -> float:
-	return 26*(1-cos(distance*0.0104))
-
-func road_point(i: int) -> Vector3:
-	return Vector3(centerline(i*5.0), 0, -i * 5)
-
-func build_pass() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4440
-	block(Vector3(0,-0.15,-1800), Vector3(600,0.2,3900), "829456")
-	for i in range(-15, 735):
-		var a := road_point(i)
-		var b := road_point(i+1)
-		var mid := (a+b)*0.5
-		var angle := (b-a).signed_angle_to(Vector3.FORWARD,Vector3.DOWN)
-		var right := Vector3.RIGHT.rotated(Vector3.UP,angle)
-		var wet: bool = posmod(i,240) in range(100,160)
-		block(mid,Vector3(9,0.04,a.distance_to(b)+0.16),"273c48" if wet else "41494e",angle)
-		block(mid-Vector3.UP*0.03,Vector3(10.3,0.035,5.25),"978f79",angle)
-		if posmod(i,120)==48:
-			block(a+Vector3.UP*0.035,Vector3(8,0.03,2.4),"bd914f",angle)
-		if posmod(i,240) in range(100,160):
-			for lane in [-1,1]:
-				block(mid+right*lane*2+Vector3.UP*0.021,Vector3(0.55,0.003,4.8),"334a59",angle)
-		if i % 2 == 0:
-			block(mid+Vector3.UP*0.026,Vector3(0.12,0.01,3),"fff1ce",angle)
-		for side in [-1,1]:
-			block(mid+right*side*4.13+Vector3.UP*0.026,Vector3(0.11,0.01,5.25),"efede0",angle)
-			if i % 3 == 0:
-				var post: Vector3 = mid+right*side*5.0
-				block(post+Vector3.UP*0.4,Vector3(0.16,0.9,0.16),"f8f3dc")
-				block(post+Vector3.UP*0.68,Vector3(0.18,0.16,0.18),"252e33")
-			if posmod(i,240) in range(66,96):
-				if i%4 == 0:
-					var home: Vector3 = mid+right*side*18
-					block(home+Vector3.UP*2.2,Vector3(9,4.5,8),"e4c599",angle)
-					block(home+Vector3.UP*4.7,Vector3(10,0.8,9),"773b2c",angle)
-					block(home+Vector3.UP*5.4,Vector3(7,0.7,9),"9d5340",angle)
-					for floor_i in [1.3,3.4]:
-						for offset in [-2.7,0,2.7]:
-							block(home-right*side*4.52+Vector3.UP*floor_i+Vector3.BACK.rotated(Vector3.UP,angle)*offset,Vector3(0.1,1.1,1.2),"263843",angle)
-				continue
-			var tree: Vector3 = mid+right*side*rng.randf_range(10,42)
-			var h := rng.randf_range(3,10)
-			block(tree+Vector3.UP,Vector3(0.45,2.1,0.45),"604837")
-			var shade: Vector3 = tree + Vector3(1.4,0,1.0)
-			block(shade-Vector3.UP*0.046,Vector3(h*0.52,0.005,h*0.28),"5d753f",-0.6)
-			for j in 3:
-				var w := h*(0.39-0.09*j)
-				block(tree+Vector3.UP*h*(0.35+j*0.21),Vector3(w,h*0.35,w),["18423b","24574a","36705a"][j],0.78)
-	build_ridges()
-	bake()
-
-func build_ridges() -> void:
-	# Layered, faceted rock faces with a high snow band.
-	var terrain := SurfaceTool.new()
-	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
-	terrain.set_smooth_group(-1)
-	var colors := ["536747","435f4e","637176","83919a","e3ebe9","fafafa"]
-	for side in [-1,1]:
-		var last := []
-		for i in range(-18,211):
-			var row := []
-			var z := -i*20.0
-			var ridge: float = 104+45*sin(i*0.37+side)+18*cos(i*0.8)+11*sin(2.3*i)
-			for j in range(7):
-				var t := j/6.0
-				var span: float = 60.0+t*145+12*sin(0.36*i+j*0.5)
-				row.append(Vector3(26+side*span,-2+ridge*pow(t,1.45),z))
-				if j>0 and not last.is_empty():
-					var face := [last[j-1],row[j-1],row[j],last[j-1],row[j],last[j]]
-					if side < 0:
-						face.reverse()
-					for point in face:
-						terrain.set_color(Color(colors[j-1]) if point.y<85 else Color("edf3f3"))
-						terrain.add_vertex(point)
-			last = row
-	terrain.generate_normals()
-	var rock := MeshInstance3D.new()
-	rock.mesh = terrain.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	rock.material_override = mat
-	add_child(rock)
+func place(s: float,branch := false) -> void:
+	sim.position = Alps.point(s,Alps.spur(s) if branch else 0.0)
+	sim.position.y = 0
+	sim.yaw = Alps.heading(s,branch)
+	terrain.load_at(s,1,true)
+	body.position = sim.position+Vector3.UP*Alps.altitude(s)
+	body.rotation = Vector3(Alps.slope(sim.position,sim.yaw),sim.yaw,0)
+	body.reset_physics_interpolation()
 
 func build_car() -> void:
 	add_child(body)
@@ -252,14 +148,15 @@ func _ready() -> void:
 	env.ambient_light_color = Color("d9e9fc")
 	env.ambient_light_energy = 0.52
 	env.fog_enabled = true
-	env.fog_density = 0.0027
+	env.fog_density = 0.00235
 	env.fog_light_color = Color("bed3df")
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-47,-38,0)
 	add_child(sun)
-	build_pass()
+	add_child(terrain)
+	terrain.load_at(0,1,true)
 	build_car()
 	var panel := hud
 	add_child(panel)
@@ -277,6 +174,8 @@ func _ready() -> void:
 	cluster.sim = sim
 	cluster.hide()
 	add_child(cluster)
+	nav.scene = self
+	add_child(nav)
 	add_child(menu)
 	if not smoke and not capture:
 		sim.running = false
@@ -312,7 +211,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if event.keycode==KEY_ESCAPE:
 				remap = -1
 				action_keys = defaults.duplicate()
-			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
 				action_keys[remap] = event.keycode
 				remap += 1
 			if remap==8 or remap==-1:
@@ -346,7 +245,10 @@ func handle(code: int) -> void:
 	if code in [KEY_PAGEUP,KEY_PAGEDOWN]:
 		set_view()
 	match code:
-		KEY_F2: remap = 0
+		KEY_N: nav.mode = (nav.mode+1)%3
+		KEY_F2:
+			nav.mode = 0
+			remap = 0
 		KEY_M: sim.assist = not sim.assist
 		KEY_F6: sim.toggle_log()
 		KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(code-KEY_0)
@@ -364,6 +266,7 @@ func handle(code: int) -> void:
 
 
 func reset() -> void:
+	var s := Alps.station(sim.position)
 	var assisted := sim.assist
 	if sim.record:
 		sim.toggle_log()
@@ -375,8 +278,12 @@ func reset() -> void:
 	sim.assist = assisted
 	if not assisted:
 		sim.gear = 0
-	body.transform = Transform3D.IDENTITY
-	body.reset_physics_interpolation()
+	place(s)
+	if nav.fuel<=0:
+		sim.running = false
+		sim.engine = 0
+		place(380)
+		sim.position += Alps.right(380)*11
 
 func _physics_process(dt: float) -> void:
 	if not driving:
@@ -404,22 +311,28 @@ func _physics_process(dt: float) -> void:
 		if Input.is_joy_button_pressed(pad,JOY_BUTTON_LEFT_STICK):
 			clutch = 1
 	braking = brake
-	sim.update_surface(centerline(-sim.position.z))
+	Alps.sample(sim)
+	if nav.fuel<=0:
+		kit.crank = 0
+		sim.running = false
 	sim.step(dt,drive,brake,steer,clutch,kit.crank>0,hand)
 	if absf(sim.speed)>0.2:
 		kit.door_open = false
 	door.rotation.y = move_toward(door.rotation.y,1.1 if kit.door_open else 0.0,dt*2.6)
 	glass.position.y = move_toward(glass.position.y,0.59 if kit.glass_down else 1.13,dt*0.5)
+	var s := Alps.station(sim.position)
+	terrain.constrain(sim,s)
+	nav.update(sim,dt,Input.is_key_pressed(KEY_F))
+	terrain.load_at(s,nav.direction)
 	sim.log_tick()
 	kit.update(dt,sim,brake,Input.is_key_pressed(KEY_G))
 	for lamp in brake_lamps:
 		lamp.albedo_color = Color(2.8,0.16,0.06) if brake>0 else Color("a32317")
-	if sim.position.z < -3600 or sim.position.z > 65 or absf(sim.position.x)>90:
-		reset()
+
 	wheel.basis = Basis(Vector3.RIGHT,1.25) * Basis(Vector3.UP,sim.rack*12.0)
 	body.position = sim.position
-	body.rotation = Vector3(sim.pitch,sim.yaw,-sim.roll)
-	body.position.y = sim.heave-sim.pitch*1.2
+	body.rotation = Vector3(sim.pitch+sim.grade,sim.yaw,-sim.roll)
+	body.position.y = Alps.altitude(s)+sim.heave-(sim.pitch+sim.grade)*1.2
 	for i in 4:
 		var tire: Node3D = wheels[i]
 		tire.position.y = 0.32+sim.compression[i]
@@ -430,8 +343,12 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
-	cluster.visible = cockpit and driving and remap<0
-	hud.visible = driving and not cluster.visible
+	nav.visible = driving and remap<0
+	if nav.visible:
+		nav.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
+		nav.queue_redraw()
+	cluster.visible = cockpit and driving and remap<0 and nav.mode!=1
+	hud.visible = driving and not cluster.visible and (nav.mode!=1 or remap>=0)
 	if cluster.visible:
 		cluster.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
 		if DisplayServer.get_name()!="headless":
@@ -443,15 +360,15 @@ func _process(delta: float) -> void:
 	var gear_name := ["R","N","1","2","3","4","5"][sim.gear+1] as String
 	var mode := "Auto clutch" if sim.assist else "Manual"
 	var status := "%04d rpm" % sim.rpm if sim.running else "I  START ENGINE"
-	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",maxf(0,-sim.position.z),Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
-	if absf(sim.speed)<1:
+	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",kit.odometer,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+	if absf(sim.speed)<1 and not capture:
 		info.text += "\n%s gas   %s brake   %s/%s steer   %s/%s shift   B reverse   C view\nM clutch mode   %s clutch   %s handbrake   F2 bind   R reset" % [OS.get_keycode_string(action_keys[0]),OS.get_keycode_string(action_keys[1]),OS.get_keycode_string(action_keys[2]),OS.get_keycode_string(action_keys[3]),OS.get_keycode_string(action_keys[6]),OS.get_keycode_string(action_keys[7]),OS.get_keycode_string(action_keys[4]),OS.get_keycode_string(action_keys[5])]
-	if capture and Engine.get_process_frames() in [8,16,36,44,52]:
+	if capture and Engine.get_process_frames() in [8,16,36,44,52,60,68,76,84,92]:
 		var index := Engine.get_process_frames()
 		var folder := OS.get_cmdline_user_args()[-1]
 		await RenderingServer.frame_post_draw
 		var result := get_viewport().get_texture().get_image().save_png(folder + "/view%d.png" % (index-12 if index>=36 else index))
-		if result != OK or index == 52:
+		if result != OK or index == 92:
 			get_tree().quit(result)
 		elif index == 8:
 			start()
@@ -462,8 +379,7 @@ func _process(delta: float) -> void:
 		else:
 			cockpit = false
 			set_view()
-			var distance := 340.0 if index == 36 else 525.0
-			sim.position = Vector3(centerline(distance),0,-distance)
-			sim.yaw = -atan(0.2704*sin(distance*0.0104))
-			body.transform = Transform3D(Basis(Vector3.UP,sim.yaw),sim.position)
-			body.reset_physics_interpolation()
+			var locations := {36:86,44:343,52:1012,60:1516,68:1640,76:3000,84:4900}
+			place(locations[index],index==76)
+			if index==84:
+				nav.mode = 1
