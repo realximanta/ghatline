@@ -47,6 +47,12 @@ for suite in tests/speed_limits_test.gd ../tools/{junctions_test,traffic_test,si
   if grep -Eq '^(SCRIPT ERROR|ERROR):' "$log"; then exit 1; fi
 done
 grep -qx GHATLINE_M5_SCENE_PASS m5-m5.log
+for suite in weather_model_test weather_grip_test weather_sky_test precipitation_test weather_audio_test m6; do
+  log="m6-${suite}.log"
+  timeout 90 godot --headless --path game -s "../tools/${suite}.gd" 2>&1 | tee "$log"
+  if grep -Eq '^(SCRIPT ERROR|ERROR):' "$log"; then exit 1; fi
+done
+grep -qx GHATLINE_M6_SCENE_PASS m6-m6.log
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'

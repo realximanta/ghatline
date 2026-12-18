@@ -8,3 +8,5 @@ M3 implemented for testing. Run 50118563707 passed. Owner drive pending. Remaini
 - Owner tested M3 and merged PR #4. M4 in progress. No physical benchmark figures supplied.
 M4 implemented on feat/m4-alpine-world. Draft PR #5. Run 50125609773 passed. Physical performance acceptance pending. See docs/testing/M4.md.
 - Owner confirmed M4 testing; PR #5 merged into dev/ghatline. M5 development proceeds in draft PR #6. No owner M4 benchmark numbers supplied.
+- M5: owner confirmed Windows gameplay test and merged PR #6 into dev/ghatline at 2b3b75c.
+- M6: weather components and playable integration in draft PR #7; target Windows performance still needs owner validation.

@@ -4,6 +4,14 @@ const Motion = preload("res://motion.gd")
 const Traffic = preload("res://traffic.gd")
 const Junctions = preload("res://junctions.gd")
 const SpeedLimits = preload("res://speed_limits.gd")
+var weather := preload("res://weather.gd").new()
+var weather_sky := preload("res://weather_sky.gd").new()
+var precipitation := preload("res://precipitation.gd").new()
+var weather_audio := preload("res://weather_audio.gd").new()
+var _weather_exposure := 1.0
+var _sky_elapsed := 0.0
+var _weather_label := ""
+var _ai_weather_factor := 1.0
 var traffic := Traffic.new()
 var traffic_view := preload("res://traffic_view.gd").new()
 var road_signs := preload("res://road_signs.gd").new()
@@ -173,6 +181,9 @@ func _ready() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-47,-38,0)
 	add_child(sun)
+	weather_sky.bind(env,sun)
+	add_child(precipitation)
+	add_child(weather_audio)
 	add_child(terrain)
 	terrain.load_at(0,1,true)
 	build_car()
@@ -201,6 +212,7 @@ func _ready() -> void:
 	var config := ConfigFile.new()
 	if config.load("user://controls.cfg")==OK:
 		action_keys = config.get_value("keyboard","keys",defaults)
+	_configure_weather_menu()
 	menu.drive.connect(start)
 	add_child(traffic_view)
 	add_child(road_signs)
@@ -232,6 +244,64 @@ func _ready() -> void:
 	if smoke:
 		start()
 
+func _weather_index(settings: ConfigFile, key: String, last: int, fallback: int) -> int:
+	var v: Variant = settings.get_value("weather", key, fallback)
+	return int(v) if v is int and v >= 0 and v <= last else fallback
+
+func _configure_weather_menu() -> void:
+	var settings := ConfigFile.new()
+	settings.load("user://weather.cfg")
+	menu.weather_preset.select(_weather_index(settings,"preset",menu.PRESETS.size()-1,0))
+	menu.time_of_day.select(_weather_index(settings,"hour",menu.START_HOURS.size()-1,1))
+	menu.day_length.select(_weather_index(settings,"day_length",menu.DAY_SECONDS.size()-1,0))
+	var effects: Variant = settings.get_value("weather","effects",true)
+	menu.weather_effects.set_pressed_no_signal(effects if effects is bool else true)
+	weather.set_preset(menu.PRESETS[menu.weather_preset.selected],true)
+	weather.set_hour(menu.START_HOURS[menu.time_of_day.selected])
+	weather.set_day_length(menu.DAY_SECONDS[menu.day_length.selected])
+	precipitation.set_enabled(menu.weather_effects.button_pressed)
+	_refresh_climate()
+	menu.weather_preset.item_selected.connect(func(index: int):
+		weather.set_preset(menu.PRESETS[index],true)
+		_refresh_climate()
+		_save_climate()
+	)
+	menu.time_of_day.item_selected.connect(func(index: int):
+		weather.set_hour(menu.START_HOURS[index])
+		_refresh_climate()
+		_save_climate()
+	)
+	menu.day_length.item_selected.connect(func(index: int):
+		weather.set_day_length(menu.DAY_SECONDS[index])
+		_save_climate()
+	)
+	menu.weather_effects.toggled.connect(func(enabled: bool):
+		precipitation.set_enabled(enabled)
+		_save_climate()
+	)
+
+func _save_climate() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("weather","preset",menu.weather_preset.selected)
+	cfg.set_value("weather","hour",menu.time_of_day.selected)
+	cfg.set_value("weather","day_length",menu.day_length.selected)
+	cfg.set_value("weather","effects",menu.weather_effects.button_pressed)
+	cfg.save("user://weather.cfg")
+
+func _refresh_climate() -> void:
+	weather_sky.apply(weather.snapshot())
+	_weather_label = "%s    •    %d m visibility" % [weather.status_text(),roundi(weather.visibility_m)]
+	# Lower target speeds independently from the posted limits used to issue fines.
+	_ai_weather_factor = clampf(minf(lerpf(0.44, 1.0, smoothstep(30.0,230.0,weather.visibility_m)),
+		1.0-0.12*weather.wetness-0.24*weather.snow_cover), 0.40, 1.0)
+
+func _traffic_safe_limit(station: float, direction: int = 1) -> float:
+	return float(SpeedLimits.speed_limit(station,direction)) * _ai_weather_factor
+
+func _pause_weather() -> void:
+	weather_audio.silence()
+	precipitation.update_weather(0.0,camera,weather.rain,weather.snow,false)
+
 func _save_road_settings() -> void:
 	var settings := ConfigFile.new()
 	settings.set_value("traffic", "density", traffic.density)
@@ -262,6 +332,7 @@ func set_traffic_density(level: int) -> void:
 
 func _refresh_road_hud() -> void:
 	var value := "%s    •    %s" % [limit_state.text, "FINES %d cr" % enforcement.total_fines if enforcement.enabled else "FINES OFF"]
+	value += "\n" + _weather_label
 	if not enforcement.feedback.is_empty():
 		value += "\n" + enforcement.feedback
 	road_hud_text.text = value
@@ -271,7 +342,7 @@ func _step_roads(dt: float, previous: Vector3, station: float) -> void:
 	var ds := wrapf(station - Alps.station(previous), -Alps.LENGTH * 0.5, Alps.LENGTH * 0.5)
 	if absf(ds) > 0.0001:
 		_road_direction = 1 if ds > 0.0 else -1
-	traffic.tick(dt, sim.position, SpeedLimits.speed_limit, Junctions.traffic_control_limit)
+	traffic.tick(dt, sim.position, _traffic_safe_limit, Junctions.traffic_control_limit)
 	traffic_view.sync(traffic, station)
 	var now := float(traffic.clock)
 	road_signs.update_signals(Junctions.signal_phase(now, false), Junctions.signal_phase(now, true))
@@ -331,6 +402,7 @@ func handle(code: int) -> void:
 			driving = false
 			hud.hide()
 			kit.silence()
+			_pause_weather()
 			cluster.hide()
 			menu.show()
 			menu.launch.text = "Resume drive     →"
@@ -348,6 +420,7 @@ func handle(code: int) -> void:
 		KEY_F2:
 			nav.mode = 0
 			remap = 0
+			_pause_weather()
 		KEY_M: sim.assist = not sim.assist
 		KEY_F6: sim.toggle_log()
 		KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(code-KEY_0)
@@ -410,7 +483,13 @@ func _physics_process(dt: float) -> void:
 		if Input.is_joy_button_pressed(pad,JOY_BUTTON_LEFT_STICK):
 			clutch = 1
 	braking = brake
-	Alps.sample(sim)
+	weather.tick(dt)
+	_sky_elapsed += dt
+	# The clock and tyre contacts use fixed physics ticks; renderer/HUD work can be slower.
+	if _sky_elapsed >= 0.12:
+		_sky_elapsed = 0.0
+		_refresh_climate()
+	Alps.sample(sim,weather.wetness,weather.snow_cover,weather.temperature_c)
 	if nav.fuel<=0:
 		kit.crank = 0
 		sim.running = false
@@ -422,6 +501,9 @@ func _physics_process(dt: float) -> void:
 	glass.position.y = move_toward(glass.position.y,0.59 if kit.glass_down else 1.13,dt*0.5)
 	var s := Alps.station(sim.position)
 	terrain.constrain(sim,s)
+	_weather_exposure = Alps.weather_exposure(s,Alps.offset_at(sim.position,s))
+	weather_audio.update_weather(dt,weather.rain*_weather_exposure,weather.snow*_weather_exposure,
+		weather.fog,weather.wind*lerpf(0.14,1.0,_weather_exposure))
 	_step_roads(dt, previous_pos, Alps.station(sim.position))
 	nav.update(sim,dt,Input.is_key_pressed(KEY_F))
 	terrain.load_at(s,nav.direction)
@@ -444,12 +526,14 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
+	if driving and remap < 0:
+		precipitation.update_weather(delta,camera,weather.rain*_weather_exposure,weather.snow*_weather_exposure)
 	road_hud.visible = driving and remap < 0 and nav.mode != 1
 	if road_hud.visible:
 		# Reserve the upper-left for instruments in cockpit; otherwise leave the
 		# existing driving telemetry at the top and show rules below the road.
 		var uv := get_viewport().get_visible_rect().size
-		road_hud.position = Vector2(14, 14 if cockpit else maxf(14.0, uv.y - 66.0))
+		road_hud.position = Vector2(14, 14 if cockpit else maxf(14.0, uv.y - maxf(76.0,road_hud.size.y + 12.0)))
 	nav.visible = driving and remap<0
 	if nav.visible:
 		nav.scale = get_viewport().get_visible_rect().size/Vector2(854,480)

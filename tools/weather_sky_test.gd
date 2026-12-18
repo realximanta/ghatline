@@ -36,6 +36,8 @@ func _initialize() -> void:
 	presenter.apply({"hour":12.0,"daylight":1.0,"visibility_m":47.0,"fog":1.0})
 	check(env.fog_enabled and env.fog_density > clear_density*5.0,"Fog shortens sight distance")
 	check(sun.light_energy < noon_energy and env.fog_light_color == gradient.sky_horizon_color,"Fog softens sunlight and blends horizon")
+	presenter.apply({"hour":12.0,"daylight":1.0,"visibility_m":420.0,"cloud":1.0})
+	check(sun.light_energy < noon_energy/2.0,"Cloud cover dims the sun before precipitation")
 	var fog_ground := gradient.ground_bottom_color
 	presenter.apply({"hour":12.0,"daylight":1.0,"visibility_m":80.0,"snow":1.0})
 	check(gradient.ground_bottom_color.get_luminance() > fog_ground.get_luminance(),"Snow lightens lower sky")

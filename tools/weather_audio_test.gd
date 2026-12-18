@@ -50,5 +50,7 @@ func test() -> void:
 		audio.update_weather(1./60,0,0,0,0)
 	check(not audio.voices[0].playing and not audio.voices[1].playing,"inaudible voices suspend after fade")
 	audio.free()
+	# Give the audio server time to drain stopped playbacks before teardown.
+	await create_timer(0.35).timeout
 	print("WEATHER_AUDIO_TEST ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)

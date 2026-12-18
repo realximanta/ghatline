@@ -31,10 +31,11 @@ func apply(state: Dictionary) -> void:
 	var rain := clampf(float(state.get("rain",0.0)),0.0,1.0)
 	var mist := clampf(float(state.get("fog",0.0)),0.0,1.0)
 	var snow := clampf(float(state.get("snow",0.0)),0.0,1.0)
+	var overcast := clampf(float(state.get("cloud",0.0)),0.0,1.0)
 	var visibility_m := clampf(float(state.get("visibility_m",600.0)),25.0,2000.0)
 	# Quantize small changes to avoid redundant material updates.
 	var key := PackedInt32Array([roundi(hour*60.0),roundi(day*160.0),roundi(rain*100.0),
-		roundi(mist*100.0),roundi(snow*100.0),roundi(12000.0/visibility_m)])
+		roundi(mist*100.0),roundi(snow*100.0),roundi(overcast*100.0),roundi(12000.0/visibility_m)])
 	if key == _last:
 		return
 	_last = key
@@ -42,7 +43,7 @@ func apply(state: Dictionary) -> void:
 	var phase := (hour-6.0)*TAU/24.0
 	var elevation := sin(phase)
 	var horizon_glow := clampf(1.0-absf(elevation)/0.38,0.0,1.0)
-	var cloud := clampf(maxf(rain*0.92,maxf(snow*0.88,mist*0.67)),0.0,1.0)
+	var cloud := maxf(overcast,maxf(rain*0.92,maxf(snow*0.88,mist*0.67)))
 	var dawn := horizon_glow*(1.0-cloud)
 	var zenith := Color("0c162e").lerp(Color("387fba"),day)
 	var horizon := Color("202a42").lerp(Color("d8e6e9"),day)
