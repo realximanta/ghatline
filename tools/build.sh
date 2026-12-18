@@ -39,6 +39,14 @@ timeout 30 godot --headless --path game -s ../tools/cockpit.gd
 timeout 30 godot --headless --path game -s ../tools/world.gd
 timeout 45 godot --headless --path game -s ../tools/streaming.gd
 timeout 90 godot --headless --path game -s ../tools/lap.gd
+# Godot can still exit zero after a script parse/runtime error. Require each
+# runner to finish cleanly and the actual scene to reach its end-to-end marker.
+for suite in tests/speed_limits_test.gd ../tools/{junctions_test,traffic_test,signs,enforcement_test,merge_watch_test,m5}.gd; do
+  log="m5-$(basename "$suite" .gd).log"
+  timeout 90 godot --headless --path game -s "$suite" 2>&1 | tee "$log"
+  if grep -Eq '^(SCRIPT ERROR|ERROR):' "$log"; then exit 1; fi
+done
+grep -qx GHATLINE_M5_SCENE_PASS m5-m5.log
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'

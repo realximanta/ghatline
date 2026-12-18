@@ -1,5 +1,6 @@
 extends RefCounted
 const A = preload("res://alps.gd")
+const J = preload("res://junction_layout.gd")
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
@@ -101,6 +102,8 @@ func landscape(s: int,t: int,side: int) -> void:
 		next = b
 
 func pine(s: float,x: float,h: float) -> void:
+	if J.blocks(s,x,3.4):
+		return
 	var p := A.point(s,x)
 	solids.append([p,0.27])
 	box(s,x,h*0.16,Vector3(0.32,h*0.36,0.32),Color("503e30"))
@@ -128,8 +131,27 @@ func portal(s: float,edge: int) -> void:
 	for i in range(5):
 		box(s-edge*(i+1),0,10.4+2.8*i,Vector3(19+3*i,3.2,3.6),Color("555f59").lightened(i*0.04))
 
+func junction_paint(s: float,t: float,patches: Array) -> void:
+	# Compose into the streamed cell surface; no extra node or draw per sign line.
+	for rect in patches:
+		var left := maxf(s,rect[0])
+		var right := minf(t,rect[1])
+		if right>left:
+			ribbon(left,right,rect[2],rect[3],0.024,Color("555856"))
+	if s>=J.SIGNAL_S+5 and t<=J.STOP_S-5 and int(s)%10==0:
+		ribbon(s,s+2.5,J.SIDE_X-0.07,J.SIDE_X+0.07,0.048,Color("eadfc2"))
+	# Main approach mark spans only the corresponding right-hand lane.
+	for ls in [J.MAIN_PLUS,J.MAIN_MINUS]:
+		if ls>=s and ls<t:
+			var side := 1.0 if ls==J.MAIN_PLUS else -1.0
+			ribbon(ls-0.18,ls+0.18,minf(side*0.12,side*4.12),maxf(side*0.12,side*4.12),0.051,Color.WHITE)
+	# Inbound traffic on the radial connectors uses the high-station half.
+	if s==J.SIGNAL_S or s==J.STOP_S:
+		ribbon(s,s+J.HALF,J.SIDE_LINE_X-0.18,J.SIDE_LINE_X+0.18,0.055,Color.WHITE)
+
 func build(id: int) -> void:
 	rng.seed = 4440+id
+	var patches := J.pavement() if id in [0,1] else []
 	for s in range(id*200,id*200+200,5):
 		var t := s+5
 		var wet := A.wet(s)
@@ -139,6 +161,8 @@ func build(id: int) -> void:
 		if tunnel:
 			road = Color("23282d")
 		ribbon(s,t,-4.65,4.65,0,road)
+		if not patches.is_empty():
+			junction_paint(s,t,patches)
 		ribbon(s,t,-5.5,5.5,-0.036,Color("a29a86"))
 		if s%10==0:
 			ribbon(s,s+3,-0.067,0.067,0.016,Color("f8edd1"))
@@ -151,6 +175,12 @@ func build(id: int) -> void:
 				ribbon(s,t,lane*1.1-0.3,lane*1.1+0.3,-0.016,Color("9b835e"),true)
 		if A.forecourt(s+2.5):
 			ribbon(s,t,4.5,27,-0.014,Color("817e76"))
+		# Dashed yield line on each departing gravel lane, not the main road.
+		if s==int(J.YIELD_LOW) or s==int(J.YIELD_HIGH):
+			var side := -1.0 if s==int(J.YIELD_LOW) else 1.0
+			for k in 4:
+				var base := side*(0.15+0.8*k)
+				ribbon(s,s+0.30,minf(base,base+side*0.48),maxf(base,base+side*0.48),0.052,Color.WHITE,true)
 		if s in [380,7600]:
 			station(s)
 		if bridge:
@@ -173,7 +203,7 @@ func build(id: int) -> void:
 			if s%10==0:
 				landscape(s,s+10,side)
 			var x: float = side*4.18
-			if side<0 or (not A.forecourt(s) and not (0<A.spur(s) and A.spur(s)<9)):
+			if side<0 or (not J.mouth(s+2.5,2.5) and not A.forecourt(s) and not (0<A.spur(s) and A.spur(s)<9)):
 				ribbon(s,t,x-0.07,x+0.07,0.016,Color("faf2d9"))
 			if wet:
 				ribbon(s,t,side*2-0.56,side*2+0.56,0.006,Color("435361"))
@@ -192,12 +222,15 @@ func build(id: int) -> void:
 					beam(A.point(s,side*5.64,1.6),A.point(t,side*5.64,1.6),0.1,0.19,Color("f9ae49"))
 					box(s,side*3.4,6.18,Vector3(0.31,0.15,2.5),Color("fff3c3"))
 				continue
-			if s%15==0 and (side<0 or (not A.forecourt(s) and A.spur(s)==0)):
+			if s%15==0 and (side<0 or (not J.mouth(s,2.0) and not A.forecourt(s) and A.spur(s)==0)):
 				box(s,side*5.3,0.43,Vector3(0.17,1.04,0.17),Color("faf4df"))
 				box(s,side*5.3,0.72,Vector3(0.19,0.2,0.19),Color("273237"))
 			if A.village(s):
 				if s%20==0:
-					house(s,side*rng.randf_range(14,19))
+					var hx: float = side*rng.randf_range(14,19)
+					if J.blocks(s,hx,8.0):
+						hx = 36.0
+					house(s,hx)
 				continue
 			if A.forecourt(s) and side>0:
 				continue

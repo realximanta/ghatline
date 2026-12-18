@@ -1,3 +1,10 @@
-# M4 · feat/m4-alpine-world · draft PR #5
-M3 tested by owner and merged in dev/ghatline b4193dea7537e9ee93eb542586b4a26d2e1dff2b. Verified playable checkpoint c79284f834fa31627eb851e716af32e2622eeb03. 37 workflow, test and game blobs matched. Actions 50125609773 passed. Artifact 17149917690 SHA256 ee5fe190ad116fc4c6f61948da58994f504b657cbbcfa339bb1df6d39b75e975. Verified x64 PE, ZIP and packaged PCK launch z=-9.405731.
-Use Godot 4.8 Compatibility. Run bash tools/build.sh from root. See docs/testing/M4.md for commands and observed results. 22 physics, 12 cockpit, 8 world checks plus session, lap, streaming and Windows smoke passed. Inspected ten Mesa frames after correcting tunnel and overview. game/alps.gd defines the road, cell.gd generates geometry, stream.gd manages jobs and proxy contact, navigator.gd implements map and fuel. Next get owner M4 physical drive, record performance with mirrors on/off, address defects before M5. Simplified collisions, interim low-poly art, approximate grade and consumption. Main unchanged. No release.
+# M5 · feat/m5-traffic · draft PR #6
+
+M4 was owner-tested and merged in dev/ghatline at 0c8c53a. M5 uses that base. Main, tags and releases were not changed. See docs/testing/M5.md for the physical-PC checklist.
+
+Godot 4.8 Compatibility. Run `bash tools/build.sh`; it runs the original physics/session/cockpit/world/streaming/lap checks, the road-rule suites and playable-scene integration, then exports the Windows build. The CI Windows job smoke-tests the packaged exe and PCK.
+
+- Traffic modules manage bounded simulated main-road and gravel-route traffic, with off/light/medium/busy settings and a pooled renderer.
+- The Larch side road is driveable; its junctions have physical markings, signs and lights. Ambient AI uses the main and gravel routes, not the Larch connector.
+- Directional limits drive the signs, NPC rules and HUD. Optional warnings and fines are local gameplay feedback. No full police, economy or vehicle collision/damage simulation is included.
+- Real Windows hardware, FPS and steering performance still need owner validation; neither headless testing nor a packaged smoke establishes that acceptance.
