@@ -1,4 +1,5 @@
 extends RefCounted
+const SideRoad = preload("res://junction_layout.gd")
 # Station is the arc coordinate on a reference circle, not odometer distance.
 const LENGTH := 12000.0
 const R := LENGTH/TAU
@@ -61,7 +62,7 @@ static func sample(car) -> void:
 	var lateral := offset_at(car.position,s)
 	car.grade = slope(car.position,car.yaw)
 	car.bumps = false
-	if absf(lateral)<=4.6 or (forecourt(s) and lateral>0 and lateral<27):
+	if absf(lateral)<=4.6 or SideRoad.blocks(s,lateral) or (forecourt(s) and lateral>0 and lateral<27):
 		car.surface = "Wet" if wet(s) else "Dry"
 		car.grip = 0.52 if wet(s) else 0.95
 	elif spur(s)>0 and absf(lateral-spur(s))<3.6:

@@ -2,6 +2,8 @@ extends SceneTree
 const T = preload("res://traffic.gd")
 const A = preload("res://alps.gd")
 const V = preload("res://traffic_view.gd")
+const J = preload("res://junctions.gd")
+const S = preload("res://speed_limits.gd")
 var checks := 0
 var failures := 0
 
@@ -16,6 +18,26 @@ func zone(_s:float,_dir:int) -> int:
 
 func signal_limit(s:float,dir:int,_b:bool,t:float,_others:Array)->float:
 	return fposmod((80.0-s)*dir,A.LENGTH) if t<20.0 else INF
+
+# Independent geometry probe approximates a 4.2 m x 1.8 m car envelope.
+func _cars_clear(t) -> bool:
+	for a in t.cars.size():
+		var first: Dictionary=t.cars[a]
+		for b in range(a+1,t.cars.size()):
+			var second: Dictionary=t.cars[b]
+			var ds := absf(wrapf(float(first.s)-float(second.s),-A.LENGTH/2,A.LENGTH/2))
+			if ds>6.0:
+				continue
+			var sa:=float(first.s)
+			var sb:=float(second.s)
+			var pa:Vector3=t.world_position(first)
+			var pb:Vector3=t.world_position(second)
+			# Radial x is perpendicular to the station reference direction.
+			var rel_x:=absf((pa-pb).dot(A.right((sa+sb)*0.5)))
+			var rel_length:=absf((pa-pb).dot(A.right((sa+sb)*0.5).rotated(Vector3.UP,PI*0.5)))
+			if rel_x<1.8 and rel_length<4.2:
+				return false
+	return true
 
 func _initialize() -> void:
 	call_deferred("exercise")
@@ -41,6 +63,7 @@ func exercise() -> void:
 	t.cars[0].branch=false
 	check(t.has_conflict(120.0),"approaching mainline traffic conflicts")
 	check(not t.has_conflict(80.0),"departing mainline traffic not a conflict")
+	check(not t.has_conflict(120.0,3.0,-1),"yield excludes irrelevant direction")
 	t.configure(3)
 	var mv:=V.new()
 	root.add_child(mv)
@@ -80,6 +103,37 @@ func exercise() -> void:
 	for c in t.cars:
 		near=near and absf(wrapf(float(c.s)-6500,-A.LENGTH/2,A.LENGTH/2))<690
 	check(near,"reset reseeds around player")
+	# A through car passes first; the yield must then release rather than
+	# turning a safe crossover into a long-term standstill.
+	t.configure(3,2300.0)
+	t.cars.resize(2)
+	var first_crossing: Vector2=t._crossings[0]
+	t.cars[0].s=first_crossing.x-12.0
+	t.cars[0].dir=1
+	t.cars[0].branch=false
+	t.cars[0].speed=7.0
+	t.cars[1].s=first_crossing.y+12.0
+	t.cars[1].dir=-1
+	t.cars[1].branch=true
+	t.cars[1].speed=7.0
+	for frame in 150:
+		t.tick(1.0/60,A.point(2260.0,24.0),zone)
+	check(float(t.cars[1].s)>=first_crossing.y,"spur waits for through vehicle already entering")
+	check(float(t.cars[0].s)>first_crossing.x,"through vehicle has priority")
+	for frame in 2100:
+		t.tick(1.0/60,A.point(first_crossing.x-75.0,2.15),zone)
+	check(float(t.cars[1].s)<first_crossing.x,"spur crosses after through car passes despite distant parked player")
+
+	for seed in [2300.0,2400.0,3700.0,3850.0]:
+		t.configure(3,seed)
+		check(t.cars.size()==20 and _cars_clear(t),"safe seeding near crossover %.0f" % seed)
+		var crossover_safe:=true
+		for frame in 2600:
+			t.tick(1.0/60,A.point(seed,21.0),S.speed_limit,J.traffic_control_limit)
+			if not _cars_clear(t):
+				crossover_safe=false
+				break
+		check(crossover_safe,"no car overlap on crossing approaches from %.0f" % seed)
 	t.configure(0)
 	mv.sync(t)
 	check(mv.bodies.instance_count==0 and mv.wheels.instance_count==0,"off removes all visuals")

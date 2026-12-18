@@ -1,6 +1,18 @@
 extends Node3D
 
 const Motion = preload("res://motion.gd")
+const Traffic = preload("res://traffic.gd")
+const Junctions = preload("res://junctions.gd")
+const SpeedLimits = preload("res://speed_limits.gd")
+var traffic := Traffic.new()
+var traffic_view := preload("res://traffic_view.gd").new()
+var road_signs := preload("res://road_signs.gd").new()
+var enforcement := preload("res://enforcement.gd").new()
+var merge_watch := preload("res://merge_watch.gd").new()
+var limit_state: Dictionary = {}
+var road_hud := PanelContainer.new()
+var road_hud_text := Label.new()
+var _road_direction := 1
 var sim := Motion.new()
 var wheels := {}
 var wheel_angles := [0.0,0.0,0.0,0.0]
@@ -49,6 +61,12 @@ func place(s: float,branch := false) -> void:
 	body.position = sim.position+Vector3.UP*Alps.altitude(s)
 	body.rotation = Vector3(Alps.slope(sim.position,sim.yaw),sim.yaw,0)
 	body.reset_physics_interpolation()
+	# Recovery/capture repositioning is not a travelled road segment.
+	if traffic_view.is_inside_tree():
+		enforcement.reset_transient()
+		merge_watch.reset()
+		_road_direction = 1
+		set_traffic_density(traffic.density)
 
 func build_car() -> void:
 	add_child(body)
@@ -184,9 +202,90 @@ func _ready() -> void:
 	if config.load("user://controls.cfg")==OK:
 		action_keys = config.get_value("keyboard","keys",defaults)
 	menu.drive.connect(start)
+	add_child(traffic_view)
+	add_child(road_signs)
+	road_signs.configure(Junctions.sign_anchors(), SpeedLimits.sign_posts())
+	road_signs.update_signals(Junctions.signal_phase(traffic.clock, false), Junctions.signal_phase(traffic.clock, true))
+	_build_road_hud()
+	var traffic_config := ConfigFile.new()
+	var tier := 1 # Light by default on the target integrated GPU.
+	if traffic_config.load("user://traffic.cfg") == OK:
+		var saved: Variant = traffic_config.get_value("traffic", "density", 1)
+		if saved is int:
+			tier = clampi(saved, 0, 3)
+		var fines: Variant = traffic_config.get_value("traffic", "fines", true)
+		if fines is bool:
+			enforcement.enabled = fines
+	menu.enforcement_switch.set_pressed_no_signal(enforcement.enabled)
+	set_traffic_density(tier)
+	menu.density_changed.connect(func(level: int):
+		set_traffic_density(level)
+		_save_road_settings()
+	)
+	menu.enforcement_switch.toggled.connect(func(enabled: bool):
+		enforcement.enabled = enabled
+		merge_watch.reset()
+		_refresh_road_hud()
+		_save_road_settings()
+	)
 	hud.hide()
 	if smoke:
 		start()
+
+func _save_road_settings() -> void:
+	var settings := ConfigFile.new()
+	settings.set_value("traffic", "density", traffic.density)
+	settings.set_value("traffic", "fines", enforcement.enabled)
+	settings.save("user://traffic.cfg")
+
+func _build_road_hud() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("10231fee")
+	style.border_width_left = 3
+	style.border_color = Color("bbec96")
+	style.set_content_margin_all(7)
+	road_hud.add_theme_stylebox_override("panel", style)
+	road_hud_text.add_theme_font_size_override("font_size", 13)
+	road_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	road_hud_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	road_hud.add_child(road_hud_text)
+	add_child(road_hud)
+	road_hud.hide()
+
+func set_traffic_density(level: int) -> void:
+	var s := Alps.station(sim.position)
+	traffic.configure(clampi(level, 0, 3), s)
+	menu.traffic_density.select(traffic.density)
+	traffic_view.sync(traffic, s)
+	limit_state = SpeedLimits.hud_state(s, sim.speed * 3.6, _road_direction)
+	_refresh_road_hud()
+
+func _refresh_road_hud() -> void:
+	var value := "%s    •    %s" % [limit_state.text, "FINES %d cr" % enforcement.total_fines if enforcement.enabled else "FINES OFF"]
+	if not enforcement.feedback.is_empty():
+		value += "\n" + enforcement.feedback
+	road_hud_text.text = value
+	road_hud_text.modulate = Color("ffcb82") if limit_state.over or not enforcement.feedback.is_empty() else Color("dcebe0")
+
+func _step_roads(dt: float, previous: Vector3, station: float) -> void:
+	var ds := wrapf(station - Alps.station(previous), -Alps.LENGTH * 0.5, Alps.LENGTH * 0.5)
+	if absf(ds) > 0.0001:
+		_road_direction = 1 if ds > 0.0 else -1
+	traffic.tick(dt, sim.position, SpeedLimits.speed_limit, Junctions.traffic_control_limit)
+	traffic_view.sync(traffic, station)
+	var now := float(traffic.clock)
+	road_signs.update_signals(Junctions.signal_phase(now, false), Junctions.signal_phase(now, true))
+	var speed_kmh := sim.speed * 3.6
+	limit_state = SpeedLimits.hud_state(station, speed_kmh, _road_direction)
+	var approaches := merge_watch.at_merge(previous, sim.position, Junctions.player_approaches(previous, sim.position))
+	var conflicts := {}
+	for line in approaches:
+		if line.kind == "yield" and line.crossed:
+			# At the upper join the right-hand branch feeds only the ascending
+			# lane. At the lower join the branch crosses that lane to join the other.
+			conflicts[line.id] = traffic.has_conflict(line.conflict_station, 3.0, 1 if line.direction > 0 else 0)
+	enforcement.step(dt, speed_kmh, limit_state.limit, approaches, now, Junctions.signal_phase, conflicts)
+	_refresh_road_hud()
 
 func start() -> void:
 	menu.hide()
@@ -315,6 +414,7 @@ func _physics_process(dt: float) -> void:
 	if nav.fuel<=0:
 		kit.crank = 0
 		sim.running = false
+	var previous_pos := sim.position
 	sim.step(dt,drive,brake,steer,clutch,kit.crank>0,hand)
 	if absf(sim.speed)>0.2:
 		kit.door_open = false
@@ -322,6 +422,7 @@ func _physics_process(dt: float) -> void:
 	glass.position.y = move_toward(glass.position.y,0.59 if kit.glass_down else 1.13,dt*0.5)
 	var s := Alps.station(sim.position)
 	terrain.constrain(sim,s)
+	_step_roads(dt, previous_pos, Alps.station(sim.position))
 	nav.update(sim,dt,Input.is_key_pressed(KEY_F))
 	terrain.load_at(s,nav.direction)
 	sim.log_tick()
@@ -343,6 +444,12 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
+	road_hud.visible = driving and remap < 0 and nav.mode != 1
+	if road_hud.visible:
+		# Reserve the upper-left for instruments in cockpit; otherwise leave the
+		# existing driving telemetry at the top and show rules below the road.
+		var uv := get_viewport().get_visible_rect().size
+		road_hud.position = Vector2(14, 14 if cockpit else maxf(14.0, uv.y - 66.0))
 	nav.visible = driving and remap<0
 	if nav.visible:
 		nav.scale = get_viewport().get_visible_rect().size/Vector2(854,480)

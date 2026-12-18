@@ -1,4 +1,4 @@
-GHATLINE M4  /  Windows x64  /  Kaveri
+GHATLINE M5  /  Windows x64  /  Kaveri
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -13,3 +13,8 @@ Controller: Start menu, A start engine, B stop engine, X camera, Y reverse,
 RT gas, LT brake, left stick steer, LB/RB shift, stick clicks clutch/handbrake,
 D-pad left/right indicators, up lights, down wipers. Back resets.
 13.2 km loop. N cycles navigation. At a pump stop, tap K and hold F. R recovers on the main road.
+
+M5 traffic: the menu offers Off, Light (default), Normal and Busy. Try Light on older PCs.
+Untick Traffic fines in the menu to practise without penalties.
+Keep right in Val Sera. Watch posted limits and the HUD. Stop at red signals
+and STOP signs, yield before merging, and slow down before entering a village.
