@@ -57,20 +57,56 @@ static func slope(p: Vector3, yaw: float) -> float:
 	var v := Vector3.FORWARD.rotated(Vector3.UP,yaw)
 	return atan((altitude(station(p+v))-altitude(station(p-v)))*0.5)
 
-static func sample(car) -> void:
+# Fraction of outdoor weather reaching the road. Blend over the first 20 m
+# inside each portal; outside the roof span adjacent terrain remains exposed.
+static func weather_exposure(s: float, lateral: float) -> float:
+	if absf(lateral) > 6.2 or not tunnel(s):
+		return 1.0
+	var depth := minf(s-1540.0,1800.0-s) if s<1800 else minf(s-8440.0,8760.0-s)
+	return 1.0-smoothstep(0.0,20.0,depth)
+
+# Gameplay tyre coefficients (not measured tyre data). Sample each tick from
+# the underlying terrain and persistent surface water/snow, never last tick's μ.
+const PAVEMENT_GRIP := [0.95,0.52,0.31,0.16]
+const GRAVEL_GRIP := [0.61,0.49,0.32,0.23]
+const GRASS_GRIP := [0.39,0.27,0.22,0.16]
+
+static func sample(car, wetness := 0.0, snow_cover := 0.0, temperature_c := 12.0) -> void:
 	var s := station(car.position)
 	var lateral := offset_at(car.position,s)
 	car.grade = slope(car.position,car.yaw)
 	car.bumps = false
-	if absf(lateral)<=4.6 or SideRoad.blocks(s,lateral) or (forecourt(s) and lateral>0 and lateral<27):
-		car.surface = "Wet" if wet(s) else "Dry"
-		car.grip = 0.52 if wet(s) else 0.95
+	var paved := absf(lateral)<=4.6 or SideRoad.blocks(s,lateral) or (forecourt(s) and lateral>0 and lateral<27)
+	# Dry, saturated, snow and frozen grip endpoints for each substrate.
+	var limits: Array
+	var permanent_wet := false
+	if paved:
+		permanent_wet = wet(s)
+		car.surface = "Wet" if permanent_wet else "Dry"
+		limits = PAVEMENT_GRIP
 	elif spur(s)>0 and absf(lateral-spur(s))<3.6:
 		car.surface = "Gravel"
-		car.grip = 0.61
+		limits = GRAVEL_GRIP
 	else:
 		car.surface = "Grass"
-		car.grip = 0.39
+		limits = GRASS_GRIP
+
+	var exposure := weather_exposure(s,lateral)
+	var water := 1.0 if permanent_wet else clampf(wetness,0.0,1.0)*exposure
+	var snow := clampf(snow_cover,0.0,1.0)*exposure
+	# Below freezing, an existing film can ice over; snow mostly masks the
+	# film, but compacted snow still loses some traction in deep cold.
+	var freeze := smoothstep(0.0,5.0,-temperature_c)
+	var ice := freeze*lerpf(water,0.42,snow)
+	var grip := lerpf(lerpf(limits[0],limits[1],water),limits[2],snow)
+	car.grip = lerpf(grip,limits[3],ice)
+	if paved:
+		if snow >= 0.35:
+			car.surface = "Snow"
+		elif ice >= 0.45:
+			car.surface = "Ice"
+		elif water >= 0.18:
+			car.surface = "Wet"
 
 static func route_length(start: float, end: float, branch := false) -> float:
 	var total := 0.0
