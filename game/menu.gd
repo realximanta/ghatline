@@ -12,6 +12,10 @@ var day_length := OptionButton.new()
 var weather_effects := CheckButton.new()
 var launch := Button.new()
 var vehicle_select := OptionButton.new()
+var mode_select := OptionButton.new()
+var trip_select := OptionButton.new()
+var buy_vehicle := Button.new()
+var mode_hint := Label.new()
 var vehicle_caption: Label
 var resolutions := [Vector2i(854,480),Vector2i(960,540),Vector2i(1280,720)]
 
@@ -49,6 +53,18 @@ func _ready() -> void:
 	traffic_density.select(1)
 	traffic_density.item_selected.connect(func(level: int): density_changed.emit(level))
 	traffic_column.add_child(traffic_density)
+	var gameplay := HBoxContainer.new()
+	gameplay.add_theme_constant_override("separation",12)
+	box.add_child(gameplay)
+	_choice(gameplay,"GAME MODE",mode_select,["Free Roam","Road Trip","Off-road","Career","Driving School"])
+	_choice(gameplay,"ROAD TRIP",trip_select,["Summit Lookout","Bell village"])
+	buy_vehicle.text = "Buy selected car"
+	buy_vehicle.hide()
+	gameplay.add_child(buy_vehicle)
+	mode_hint.add_theme_font_size_override("font_size",12)
+	mode_hint.modulate = Color("cfdbd5")
+	mode_hint.hide()
+	box.add_child(mode_hint)
 	var climate := HBoxContainer.new()
 	climate.add_theme_constant_override("separation",12)
 	box.add_child(climate)
@@ -80,7 +96,7 @@ func _ready() -> void:
 	leave.pressed.connect(func(): get_tree().quit())
 	box.add_child(leave)
 	# Explicit Tab / Shift+Tab order survives resolution and fullscreen changes.
-	var order: Array[Control] = [launch,select,traffic_density,vehicle_select,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,leave]
+	var order: Array[Control] = [launch,select,traffic_density,vehicle_select,mode_select,trip_select,buy_vehicle,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,leave]
 	for i in order.size():
 		order[i].focus_next = order[i].get_path_to(order[(i+1)%order.size()])
 		order[i].focus_previous = order[i].get_path_to(order[posmod(i-1,order.size())])

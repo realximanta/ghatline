@@ -45,7 +45,7 @@ for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
 done
 cp tools/PLAY.txt ASSETS.md out/
 {
-  printf 'GHATLINE M9.1 • Windows x64 playtest candidate (not a release)\n'
+  printf 'GHATLINE M10 • Windows x64 playtest candidate (not a release)\n'
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
   printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'
@@ -105,6 +105,15 @@ grep -Fxq GHATLINE_M91_SCENE_PASS m91-scene.log
 timeout 120 godot --headless --path game --script ../tools/m91_capture.gd -- --validate-scenes-only 2>&1 | tee m91-capture.log
 grep -Fxq 'GHATLINE_M91_SHOTS_VALID 8' m91-capture.log
 if grep -Eq '^(SCRIPT ERROR|ERROR):' m91-{scene,capture}.log; then exit 1; fi
+for suite in m10_objectives_test m10_career_test m10_school_test m10_scene; do
+  timeout 120 godot --headless --path game --script "../tools/$suite.gd" 2>&1 | tee "$suite.log"
+  if grep -Eq '^(SCRIPT ERROR|ERROR):' "$suite.log"; then exit 1; fi
+done
+for kind in OBJECTIVES CAREER SCHOOL SCENE; do
+  suite="m10_${kind,,}"
+  [[ "$kind" == SCENE ]] || suite+="_test"
+  grep -Fxq "GHATLINE_M10_${kind}_PASS" "$suite.log"
+done
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'

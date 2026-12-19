@@ -18,6 +18,12 @@ const M91Hatches = preload("res://m91_hatch_shells.gd")
 const M91SUVs = preload("res://m91_suv_shells.gd")
 const M91Wheels = preload("res://m91_wheel_mesh.gd")
 const M91Cockpit = preload("res://m91_cockpit.gd")
+const Modes = preload("res://m10_objectives.gd")
+const Career = preload("res://m10_career.gd")
+const School = preload("res://m10_school.gd")
+const GAME_MODES := ["free_roam","road_trip","off_road","career","driving_school"]
+const CREDIT_FILE := "user://m10_career.json"
+const TRIP_FILE := "user://m10_trip.cfg"
 const M91Finish = preload("res://m91_vehicle_finish.gd")
 const M91_DOOR_PIVOT := Vector3(0.78,0,-1.98)
 const M91_GLASS_REST := Vector3(-0.025,1.13,0.65)
@@ -75,6 +81,17 @@ var braking := 0.0
 var pad := -1
 var action_keys := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_H,KEY_Q,KEY_E]
 var defaults := action_keys.duplicate()
+var mode_id := "free_roam"
+var objectives := Modes.new()
+var career := Career.new()
+var school := School.new()
+var mode_hud := Label.new()
+var trip_choice := 0
+var pending_purchase := ""
+var _free_fines := true
+var garage_save_clock := 0.0
+var _free_garage := {}
+var _free_odometer := 0.0
 var remap := -1
 var ticks := 0
 var menu := preload("res://menu.gd").new()
@@ -284,7 +301,7 @@ func _apply_vehicle_identity(id: String) -> void:
 	set_view()
 
 func select_vehicle(id: String) -> bool:
-	if id not in Fleet.IDS:
+	if id not in Fleet.IDS or (mode_id == "career" and not career.can_drive(id)):
 		return false
 	if id == selected_vehicle:
 		return true
@@ -294,6 +311,7 @@ func select_vehicle(id: String) -> bool:
 		return false
 	if sim.record:
 		sim.toggle_log()
+	_store_current_garage()
 	vehicle_states[selected_vehicle] = [mechanical,tyres,ford,nav.fuel,sim.four_wheel]
 	var new_profile := Fleet.profile(id)
 	var next := Motion.new()
@@ -326,6 +344,8 @@ func select_vehicle(id: String) -> bool:
 	_configure_vehicle_systems(vehicle_profile)
 	if previous.is_empty():
 		tyres.repair()
+	if mode_id == "career":
+		career.restore_vehicle(id,mechanical,tyres,ford,nav,kit)
 	service_progress = 0.0
 	kit.door_open = false
 	_apply_vehicle_identity(id)
@@ -356,6 +376,10 @@ func _service_tick(dt: float, held: bool) -> void:
 	if service_progress < SERVICE_SECONDS:
 		service_progress += dt
 		if service_progress >= SERVICE_SECONDS:
+			if mode_id == "career" and not career.pay_service():
+				service_notice = "Service payment unavailable"
+				service_timer = 3.0
+				return
 			mechanical.service()
 			tyres.repair()
 			ford.recover()
@@ -498,7 +522,7 @@ func _ready() -> void:
 	_apply_vehicle_identity(selected_vehicle)
 	menu.vehicle_select.item_selected.connect(func(index: int):
 		if index >= 0 and index < Fleet.IDS.size():
-			select_vehicle(Fleet.IDS[index])
+			_choose_owned_vehicle(Fleet.IDS[index])
 	)
 	if not smoke and not capture:
 		sim.running = false
@@ -522,6 +546,7 @@ func _ready() -> void:
 		var fines: Variant = traffic_config.get_value("traffic", "fines", true)
 		if fines is bool:
 			enforcement.enabled = fines
+	_free_fines = enforcement.enabled
 	menu.enforcement_switch.set_pressed_no_signal(enforcement.enabled)
 	set_traffic_density(tier)
 	menu.density_changed.connect(func(level: int):
@@ -529,11 +554,25 @@ func _ready() -> void:
 		_save_road_settings()
 	)
 	menu.enforcement_switch.toggled.connect(func(enabled: bool):
+		_free_fines = enabled
 		enforcement.enabled = enabled
 		merge_watch.reset()
 		_refresh_road_hud()
 		_save_road_settings()
 	)
+	career.load_profile(CREDIT_FILE)
+	passengers.boarded.connect(func(id: String, stop: String): career.boarded(id,stop))
+	passengers.alighted.connect(func(id: String, stop: String): career.alighted(id,stop))
+	menu.mode_select.item_selected.connect(_preview_mode)
+	menu.trip_select.item_selected.connect(func(_id: int): menu.launch.text = "Start selected trip     →")
+	menu.buy_vehicle.pressed.connect(_buy_pending_vehicle)
+	mode_hud.add_theme_font_size_override("font_size",13)
+	mode_hud.add_theme_constant_override("outline_size",7)
+	mode_hud.modulate = Color("fff4df")
+	mode_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mode_hud.hide()
+	add_child(mode_hud)
+	_preview_mode(0)
 	hud.hide()
 	if smoke:
 		start()
@@ -599,7 +638,7 @@ func _pause_weather() -> void:
 func _save_road_settings() -> void:
 	var settings := ConfigFile.new()
 	settings.set_value("traffic", "density", traffic.density)
-	settings.set_value("traffic", "fines", enforcement.enabled)
+	settings.set_value("traffic", "fines", _free_fines)
 	settings.save("user://traffic.cfg")
 
 func _build_road_hud() -> void:
@@ -652,7 +691,127 @@ func _step_roads(dt: float, previous: Vector3, station: float) -> void:
 	enforcement.step(dt, speed_kmh, limit_state.limit, approaches, now, Junctions.signal_phase, conflicts)
 	_refresh_road_hud()
 
+func _preview_mode(index: int) -> void:
+	var candidate: String = GAME_MODES[index]
+	menu.trip_select.disabled = candidate != "road_trip"
+	menu.buy_vehicle.hide()
+	pending_purchase = ""
+	menu.mode_hint.visible = candidate != "free_roam"
+	menu.mode_hint.text = {
+		"road_trip":"Follow the route checkpoints in order; your progress saves offline.",
+		"off_road":"Take the signed gravel route and cross the ford without flooding.",
+		"career":"Complete paid jobs or rides. Budget for fuel, service and fines.",
+		"driving_school":"Practise a controlled start, braking, turning and stopping.",
+	}.get(candidate,"")
+	menu.launch.text = "Start drive     →" if candidate != mode_id else menu.launch.text
+
+func _choose_owned_vehicle(id: String) -> void:
+	if (mode_id == "career" or menu.mode_select.selected == 3) and not career.can_drive(id):
+		pending_purchase = id
+		menu.buy_vehicle.text = "Buy %s • %d cr" % [Fleet.profile(id).display_name,career.price(id)]
+		menu.buy_vehicle.show()
+		menu.vehicle_select.select(Fleet.IDS.find(selected_vehicle))
+		return
+	pending_purchase = ""
+	menu.buy_vehicle.hide()
+	select_vehicle(id)
+
+func _buy_pending_vehicle() -> void:
+	if pending_purchase.is_empty() or menu.mode_select.selected != 3 or driving or walker.on_foot or passengers.seated_count() > 0 or sim.running or absf(sim.speed)>0.15:
+		return
+	var requested := pending_purchase
+	if career.purchase_vehicle(requested):
+		menu.mode_hint.text = "%s purchased" % Fleet.profile(requested).display_name
+		pending_purchase = ""
+		menu.buy_vehicle.hide()
+		select_vehicle(requested)
+	else:
+		menu.mode_hint.text = "Not enough credits. Finish a job or a passenger trip."
+
+func _store_current_garage() -> void:
+	if mode_id == "career":
+		career.park_vehicle(selected_vehicle,mechanical,tyres,ford,nav.fuel,kit.odometer)
+		career.save_now()
+
+func _save_mode() -> void:
+	_store_current_garage()
+	if mode_id in ["road_trip","off_road"]:
+		var state := ConfigFile.new()
+		if state.load(TRIP_FILE) != OK:
+			state.clear()
+		state.set_value(mode_id,str(trip_choice),objectives.snapshot())
+		state.save(TRIP_FILE)
+
+func _activate_mode(candidate: String, itinerary: int) -> void:
+	_save_mode()
+	var leaving_career := mode_id == "career" and candidate != "career"
+	if candidate == "career" and mode_id != "career":
+		vehicle_states[selected_vehicle] = [mechanical,tyres,ford,nav.fuel,sim.four_wheel]
+		_free_garage = vehicle_states
+		_free_odometer = kit.odometer
+		vehicle_states = {}
+		mechanical = preload("res://m7_powertrain.gd").new()
+		tyres = preload("res://m7_tyres.gd").new()
+		ford = Ford.new()
+		_configure_vehicle_systems(vehicle_profile)
+	mode_id = candidate
+	trip_choice = itinerary if candidate == "road_trip" else 0
+	career.set_active(candidate == "career",enforcement.total_fines)
+	enforcement.enabled = _free_fines or candidate in ["career","driving_school"]
+	menu.enforcement_switch.disabled = candidate in ["career","driving_school"]
+	menu.enforcement_switch.set_pressed_no_signal(enforcement.enabled)
+	enforcement.reset_transient()
+	if leaving_career:
+		vehicle_states = _free_garage
+		var saved: Array = vehicle_states.get(selected_vehicle,[])
+		if saved.is_empty():
+			mechanical = preload("res://m7_powertrain.gd").new()
+			tyres = preload("res://m7_tyres.gd").new()
+			ford = Ford.new()
+			nav.fuel = float(vehicle_profile.fuel_l)*0.60
+			sim.set_four_wheel(false)
+		else:
+			mechanical = saved[0]
+			tyres = saved[1]
+			ford = saved[2]
+			nav.fuel = saved[3]
+			sim.set_four_wheel(bool(saved[4]))
+		kit.odometer = _free_odometer
+		_configure_vehicle_systems(vehicle_profile)
+	if candidate == "driving_school":
+		reset()
+		place(0.0)
+		sim.running = false
+		sim.engine = 0
+		school.start()
+	elif candidate in ["road_trip","off_road"]:
+		objectives.start(candidate,trip_choice)
+		var state := ConfigFile.new()
+		var resume := objectives.suggested_start()
+		if state.load(TRIP_FILE) == OK:
+			var saved: Variant = state.get_value(candidate,str(trip_choice),{})
+			if saved is Dictionary and objectives.restore(saved):
+				resume = objectives.resume_station()
+		reset()
+		sim.running = false
+		sim.engine = 0
+		place(resume)
+	elif candidate == "career":
+		if not career.can_drive(selected_vehicle):
+			# A non-owned free-roam car does not enter the career garage.
+			select_vehicle("kaveri")
+		career.restore_vehicle(selected_vehicle,mechanical,tyres,ford,nav,kit)
+		garage_save_clock = 0.0
+
 func start() -> void:
+	var candidate: String = GAME_MODES[maxi(0,menu.mode_select.selected)]
+	var itinerary := maxi(0,menu.trip_select.selected)
+	if candidate != mode_id or (candidate == "road_trip" and itinerary != trip_choice):
+		if walker.on_foot or passengers.seated_count() > 0 or absf(sim.speed)>0.15 or kit.crank > 0.0 or sim.running or ford.flooded or ford.water_depth > 0.02:
+			menu.mode_hint.show()
+			menu.mode_hint.text = "Park with engine off and no passenger before switching modes."
+			return
+		_activate_mode(candidate,itinerary)
 	menu.hide()
 	hud.show()
 	driving = true
@@ -708,6 +867,7 @@ func handle(code: int) -> void:
 			kit.silence()
 			_pause_weather()
 			cluster.hide()
+			_save_mode()
 			menu.show()
 			menu.launch.text = "Resume drive     →"
 			menu.launch.grab_focus()
@@ -758,6 +918,15 @@ func handle(code: int) -> void:
 		set_view()
 	if code == KEY_R:
 		reset()
+		if mode_id == "driving_school":
+			place(0.0)
+			sim.running = false
+			sim.engine = 0
+			school.start()
+		elif mode_id in ["road_trip","off_road"]:
+			objectives.invalidate_travel()
+		elif mode_id == "career":
+			career.interrupt_trip()
 
 
 func reset() -> void:
@@ -875,7 +1044,26 @@ func _physics_process(dt: float) -> void:
 	var fill := Input.is_key_pressed(KEY_F)
 	if walker.on_foot and (not fill or not _on_foot_at_pump()):
 		walk_fuel_selected = false
+	var previous_fuel: float = nav.fuel
 	nav.update(sim,dt,fill and (not walker.on_foot or walk_fuel_selected))
+	if mode_id == "career":
+		if nav.fuel > previous_fuel:
+			nav.fuel = previous_fuel + career.buy_fuel(nav.fuel - previous_fuel)
+		career.observe_fines(enforcement.total_fines)
+		career.record_drive(dt,sim.speed,s,sim.position,not walker.on_foot)
+		career.tick(dt)
+		garage_save_clock += dt
+		if garage_save_clock >= 10.0:
+			garage_save_clock = 0.0
+			_store_current_garage()
+	elif mode_id in ["road_trip","off_road"]:
+		var progress: Dictionary = objectives.step(dt,s,Alps.offset_at(sim.position,s),sim.speed,sim.surface,ford.water_depth,walker.on_foot,ford.flooded)
+		if not progress.is_empty():
+			_save_mode()
+	elif mode_id == "driving_school":
+		if school.step(dt,previous_pos,sim.position,sim.speed,sim.running,sim.gear,drive,brake,steer,float(traffic.clock),walker.on_foot):
+			career.record_completion("driving_school")
+			_save_mode()
 	_service_tick(dt,not walker.on_foot and Input.is_key_pressed(KEY_Y))
 	terrain.load_at(s,nav.direction)
 	sim.log_tick()
@@ -898,6 +1086,11 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
+	mode_hud.visible = mode_id != "free_roam" and driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
+	if mode_hud.visible:
+		mode_hud.text = career.summary() if mode_id == "career" else (school.hud_text() if mode_id == "driving_school" else objectives.summary())
+		var portal := get_viewport().get_visible_rect().size
+		mode_hud.position = Vector2(maxf(12.0,portal.x - mode_hud.get_minimum_size().x - 15.0),12.0)
 	if driving and remap < 0:
 		precipitation.update_weather(delta,foot_camera if walker.on_foot else camera,weather.rain*_weather_exposure,weather.snow*_weather_exposure)
 	walk_hud.visible = driving and walker.on_foot
