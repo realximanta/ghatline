@@ -16,3 +16,9 @@ M4 implemented on feat/m4-alpine-world. Draft PR #5. Run 50125609773 passed. Phy
 - Calibration profiles for wheel, separately mapped pedals and H-pattern shifter, optional mouse steering, retained keyboard/gamepad support and opt-in Windows directional feedback.
 - Godot tests: 39 controller checks, 95 feedback-policy checks, 16 M11 scene checks. Windows helper compile, self-test, package startup and visual regressions are checked by CI.
 - Pending: Review Windows CI and test any available real wheel/pedals/shifter on the target PC. Keyboard-only testing does not certify wheel support.
+
+## M13 — Optimization and QA
+
+- Settled-cell fast path, lower-allocation navigation, opt-in render presets and profiling, validated trip save recovery, larger text and steady chase camera.
+- 26 performance assertions, 28 recovery/comfort checks, 16 soak assertions over six simulated laps; no HD 4600 frame-rate measurement.
+- Pending: Run a repeatable physical drive and compare the same route, resolution and weather; keep native preset as default.

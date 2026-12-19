@@ -232,10 +232,13 @@ func _draw()->void:
 	if mode==1:
 		draw_rect(Rect2(177,14,500,452),INK)
 		focus=Vector2(427,238)
-		var transform2:=Transform2D(0,Vector2.ONE*map_scale,0,focus)
-		draw_polyline(transform2*points,MINT,3,true)
+		# Transform the drawing context, not 1,201+ points into a newly
+		# allocated packed array each rendered frame. Width stays 3 screen px.
+		draw_set_transform(focus,0.0,Vector2.ONE*map_scale)
+		draw_polyline(points,MINT,3.0/map_scale,true)
 		for ribbon in branches:
-			if ribbon.size()>1: draw_polyline(transform2*ribbon,AMBER,3,true)
+			if ribbon.size()>1: draw_polyline(ribbon,AMBER,3.0/map_scale,true)
+		draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
 		# Each pin is anchored to its actual main or gravel carriageway.
 		for i in pois.size():
 			var row:Array=pois[i]
