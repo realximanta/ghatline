@@ -4,7 +4,7 @@ on:
     branches: ['feat/**', 'dev/ghatline']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   pull_request:
-    branches: ['dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs']
+    branches: ['dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   workflow_dispatch:
 permissions:
@@ -29,12 +29,12 @@ jobs:
           test -s view8.png && test -s view16.png && test -s view24.png && test -s view32.png && test -s view40.png && test -s view56.png && test -s view80.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M9-regression-frames
+          name: GHATLINE-M9.1-regression-frames
           path: view*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M9-Windows-x64-candidate
+          name: GHATLINE-M9.1-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M9-Windows-x64-candidate
+          name: GHATLINE-M9.1-Windows-x64-candidate
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
@@ -114,6 +114,34 @@ jobs:
             'Not a frame-rate measurement or physical Windows hardware sign-off.' > comparison/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M9-graphics-regression-720p
+          name: GHATLINE-M9.1-retained-environment-720p
+          path: comparison/
+          if-no-files-found: error
+
+  vehicle-comparison:
+    name: M9.1 matched vehicle and cockpit comparison
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 33ecc027f69087251241eb3aef3684897e235635
+          path: baseline
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+          fail-on-cache-miss: true
+      - name: Match cameras, conditions and resolution
+        run: bash candidate/tools/m91_compare.sh "$PWD/baseline" "$PWD/candidate" "$PWD/comparison" "$HOME/.cache/ghatline/godot"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M9.1-vehicle-and-cockpit-720p
           path: comparison/
           if-no-files-found: error

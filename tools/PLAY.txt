@@ -1,4 +1,4 @@
-GHATLINE M9  /  Windows x64  /  Kaveri  /  Playtest candidate
+GHATLINE M9.1  /  Windows x64  /  Kaveri  /  Playtest candidate
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -45,3 +45,10 @@ M9: Choose a car in the existing menu. Kaveri and Konkan are hatchbacks,
 Nilgiri is a compact crossover, and Satpura is an off-road SUV. With Satpura
 stopped, press 7 to toggle 2H / 4H. Stop, switch off and be seated without
 a passenger to swap cars. Each car keeps its own in-session condition and fuel.
+
+M9.1 vehicle graphics: At 1280×720, pick each car from the existing selector.
+Cycle C between chase and driver view, then try O (door) and U (window) at a
+stop, the L/Z/X lights and indicators, and J wipers in rain. Check the forward
+view and instrument readability, and use P to get out and look at the paint,
+wheels and door seams. Report stutter or any clipping; try the existing lower
+resolution presets if needed. This is a graphics playtest, not a release.

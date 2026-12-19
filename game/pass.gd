@@ -14,7 +14,13 @@ var service_timer := 0.0
 var status_mechanical := Label.new()
 const SERVICE_SECONDS := 2.0
 const Fleet = preload("res://m9_vehicles.gd")
-const Coach = preload("res://m9_vehicle_visuals.gd")
+const M91Hatches = preload("res://m91_hatch_shells.gd")
+const M91SUVs = preload("res://m91_suv_shells.gd")
+const M91Wheels = preload("res://m91_wheel_mesh.gd")
+const M91Cockpit = preload("res://m91_cockpit.gd")
+const M91Finish = preload("res://m91_vehicle_finish.gd")
+const M91_DOOR_PIVOT := Vector3(0.78,0,-1.98)
+const M91_GLASS_REST := Vector3(-0.025,1.13,0.65)
 const Tones = preload("res://m9_engine_tones.gd")
 var vehicle_profile := Fleet.profile("kaveri")
 var vehicle_states := {}
@@ -60,7 +66,11 @@ var bonnet := false
 var kit := preload("res://equipment.gd").new()
 var cluster := preload("res://cluster.gd").new()
 var door := Node3D.new()
-var glass: Node3D
+var glass: MeshInstance3D
+var m91_exterior: Node3D
+var m91_cockpit: Node3D
+var m91_door_skin: Node3D
+var m91_door_pane: Node3D
 var braking := 0.0
 var pad := -1
 var action_keys := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_H,KEY_Q,KEY_E]
@@ -111,11 +121,11 @@ func build_car() -> void:
 	shape(body,BoxMesh.new(),"1a303b",Vector3(-0.75,1.13,-1.32),Vector3(0.03,0.57,1.33))
 	shape(body,BoxMesh.new(),"20272f",Vector3(0,1.39,-1.32),Vector3(1.54,0.04,1.57))
 	body.add_child(door)
-	door.position = Vector3(0.78,0,-1.98)
+	door.position = M91_DOOR_PIVOT
 	shape(door,BoxMesh.new(),"cb4c26",Vector3(0,0.605,0.65),Vector3(0.09,0.59,1.30))
 	shape(door,BoxMesh.new(),"1e282c",Vector3(0.056,0.79,1.09),Vector3(0.025,0.036,0.21))
-	shape(door,BoxMesh.new(),"1a303b",Vector3(-0.025,1.13,0.65),Vector3(0.025,0.53,1.3))
-	glass = door.get_child(-1)
+	shape(door,BoxMesh.new(),"1a303b",M91_GLASS_REST,Vector3(0.025,0.53,1.3))
+	glass = door.get_child(-1) as MeshInstance3D
 	var tint: StandardMaterial3D = glass.mesh.material
 	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tint.albedo_color = Color(0.12,0.23,0.28,0.35)
@@ -175,8 +185,68 @@ func build_car() -> void:
 	shape(wheel,BoxMesh.new(),"26343a",Vector3.ZERO,Vector3(0.32,0.055,0.05))
 	shape(wheel,BoxMesh.new(),"1a252a",Vector3(0,0,0.07),Vector3(0.045,0.05,0.18))
 	shape(body,BoxMesh.new(),"242929",Vector3(0,0.04,-1),Vector3(1.59,0.008,3.45))
+	_hide_legacy_coachwork()
+	M91Finish.fit_optics(kit)
 	camera.far = 420
 	set_view()
+
+func _hide_legacy_coachwork() -> void:
+	# Collision/seat/camera hardpoints are independent of these display meshes.
+	# Keep the live brake materials, plate, floor and wheel/door/glass pivots.
+	for child in body.get_children():
+		if not (child is MeshInstance3D) or child == wheel or wheels.values().has(child):
+			continue
+		var mesh := child as MeshInstance3D
+		if mesh.mesh is PrimitiveMesh and mesh.mesh.material in brake_lamps:
+			continue
+		if mesh.position.is_equal_approx(Vector3(0,0.55,0.85)) or mesh.position.is_equal_approx(Vector3(0,0.04,-1)):
+			continue
+		mesh.hide()
+	for node in door.get_children():
+		if node is MeshInstance3D and node != glass:
+			node.hide()
+	for mount in wheels.values():
+		for trim in mount.get_children():
+			if trim is MeshInstance3D:
+				trim.hide()
+
+func _replace_m91_coachwork(id: String) -> void:
+	for old in [m91_exterior, m91_cockpit, m91_door_skin, m91_door_pane]:
+		if is_instance_valid(old):
+			old.get_parent().remove_child(old)
+			old.free()
+	m91_door_skin = null
+	m91_door_pane = null
+	glass.scale = Vector3.ONE
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if id in ["nilgiri", "satpura"]:
+		m91_exterior = M91SUVs.build(id)
+		m91_door_skin = m91_exterior.get_node("DoorSkin")
+		m91_door_pane = m91_exterior.get_node("DoorPane")
+		m91_exterior.remove_child(m91_door_skin)
+		m91_exterior.remove_child(m91_door_pane)
+		m91_door_skin.position -= M91_DOOR_PIVOT
+		m91_door_pane.position -= M91_DOOR_PIVOT + M91_GLASS_REST
+		glass.mesh = null
+		m91_door_pane.name = "M91DoorPane"
+		glass.add_child(m91_door_pane)
+	else:
+		m91_exterior = M91Hatches.build(id)
+		m91_door_skin = M91Hatches.build_door(id)
+		glass.mesh = M91Hatches.window_mesh(id)
+	m91_exterior.name = "M91Exterior"
+	body.add_child(m91_exterior)
+	m91_door_skin.name = "M91DoorSkin"
+	door.add_child(m91_door_skin)
+	m91_cockpit = M91Cockpit.build(id)
+	m91_cockpit.name = "M91Cockpit"
+	body.add_child(m91_cockpit)
+	M91Cockpit.update_instruments(m91_cockpit,sim.speed,sim.rpm,float(vehicle_profile.redline))
+
+func _m91_wheel_pose(index: int) -> Basis:
+	# Cancel only the coachwork scale, not the mount position. The physical
+	# radius/width are built into the tyre mesh, so taller bodies don't oval it.
+	return Basis.from_scale(Vector3.ONE / body.scale) * Basis(Vector3.UP,sim.steer[index]) * Basis(Vector3.RIGHT,wheel_angles[index]) * Basis(Vector3.FORWARD,-PI/2)
 
 func _vehicle_note(value: String) -> void:
 	service_notice = value
@@ -198,12 +268,15 @@ func _apply_vehicle_identity(id: String) -> void:
 	var sz := float(vehicle_profile.wheelbase) / float(reference.wheelbase)
 	body.scale = Vector3(sx,sy,sz)
 	for i in 4:
-		var mount: Node3D = wheels[i]
+		var mount: MeshInstance3D = wheels[i]
 		mount.position = original_mounts[i]
 		if id != "kaveri":
 			mount.position.x = signf(float(original_mounts[i].x))*float(vehicle_profile.track)*0.5/sx
-		mount.scale = Vector3.ONE * float(vehicle_profile.radius) / float(reference.radius) / sy
-	Coach.apply(body,id)
+		mount.position.y = (0.32 + float(vehicle_profile.radius) - 0.30 + sim.compression[i])/sy
+		mount.mesh = M91Wheels.mesh_for(id,float(vehicle_profile.radius),M91Wheels.width_for(id),-1 if i % 2 == 0 else 1)
+		mount.material_override = null
+		mount.basis = _m91_wheel_pose(i)
+	_replace_m91_coachwork(id)
 	kit.motor.stop()
 	kit.motor.stream = Tones.for_profile(id,stock_motor)
 	menu.vehicle_caption.text = "%s    /    Val Sera    /    13.2 km    /    Keep right" % vehicle_profile.display_name
@@ -422,6 +495,7 @@ func _ready() -> void:
 		original_mounts[i] = wheels[i].position
 	stock_motor = kit.motor.stream
 	_configure_vehicle_systems(vehicle_profile)
+	_apply_vehicle_identity(selected_vehicle)
 	menu.vehicle_select.item_selected.connect(func(index: int):
 		if index >= 0 and index < Fleet.IDS.size():
 			select_vehicle(Fleet.IDS[index])
@@ -817,7 +891,8 @@ func _physics_process(dt: float) -> void:
 		var tire: Node3D = wheels[i]
 		tire.position.y = (0.32 + float(vehicle_profile.radius) - 0.30 + sim.compression[i])/body.scale.y
 		wheel_angles[i] = wrapf(wheel_angles[i]-sim.omega[i]*dt,-PI,PI)
-		tire.basis = Basis(Vector3.UP,sim.steer[i])*Basis(Vector3.RIGHT,wheel_angles[i])*Basis(Vector3.FORWARD,-PI/2)
+		tire.basis = _m91_wheel_pose(i)
+	M91Cockpit.update_instruments(m91_cockpit,sim.speed,sim.rpm,float(vehicle_profile.redline))
 	if smoke and ticks == 180:
 		print("GHATLINE_SMOKE ", body.position, " camera=", camera.current)
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
