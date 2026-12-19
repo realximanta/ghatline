@@ -1,4 +1,4 @@
-GHATLINE M6.1  /  Windows x64  /  Kaveri  /  Playtest candidate
+GHATLINE M7  /  Windows x64  /  Kaveri  /  Playtest candidate
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -30,3 +30,8 @@ M6.1 graphics playtest: try 1280×720 first, then 960×540 or 854×480 if needed
 Drive the village, viaduct, gravel junction and summit in clear weather, then
 repeat at dusk or in rain. Report resolution, frame rate or stutter, and any
 missing scenery or collision differences. This is not an approved release.
+
+M7: T toggles the optional FWD loose-ground assist. At a petrol station with
+engine off and stopped, hold Y for service; F remains refuel. The optional
+gravel ford at station 3060 has a shallow line on the side nearer the main
+road. Deep water can flood the engine; get back to dry ground or use R recovery.

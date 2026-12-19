@@ -29,12 +29,12 @@ jobs:
           test -s view8.png && test -s view16.png && test -s view24.png && test -s view32.png && test -s view40.png && test -s view56.png && test -s view80.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M6.1-regression-frames
+          name: GHATLINE-M7-regression-frames
           path: view*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M6.1-Windows-x64-candidate
+          name: GHATLINE-M7-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M6.1-Windows-x64-candidate
+          name: GHATLINE-M7-Windows-x64-candidate
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
@@ -52,7 +52,7 @@ jobs:
           if ($p.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern GHATLINE_SMOKE)) { throw 'Failed packaged smoke' }
 
   comparison:
-    name: Matched M6 and M6.1 visual captures
+    name: Retained M6.1 visual comparison
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -114,6 +114,6 @@ jobs:
             'Not a frame-rate measurement or physical Windows hardware sign-off.' > comparison/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M6.1-before-after-720p
+          name: GHATLINE-M7-graphics-regression-720p
           path: comparison/
           if-no-files-found: error

@@ -4,6 +4,15 @@ const Motion = preload("res://motion.gd")
 const Traffic = preload("res://traffic.gd")
 const Junctions = preload("res://junctions.gd")
 const SpeedLimits = preload("res://speed_limits.gd")
+const Ford = preload("res://m7_offroad.gd")
+var mechanical := preload("res://m7_powertrain.gd").new()
+var tyres := preload("res://m7_tyres.gd").new()
+var ford := Ford.new()
+var service_progress := 0.0
+var service_notice := ""
+var service_timer := 0.0
+var status_mechanical := Label.new()
+const SERVICE_SECONDS := 2.0
 var weather := preload("res://weather.gd").new()
 var weather_sky := preload("res://weather_sky.gd").new()
 var precipitation := preload("res://precipitation.gd").new()
@@ -159,7 +168,33 @@ func set_view() -> void:
 	camera.rotation = Vector3(-0.06 if cockpit or bonnet else -0.23,0,0)
 	camera.fov = 68 if cockpit else 56
 
+func _mechanical_start() -> bool:
+	if ford.flooded or Ford.depth_at(Alps.station(sim.position),Alps.offset_at(sim.position,Alps.station(sim.position))) >= Ford.INTAKE_HEIGHT:
+		service_notice = "Water in intake / Leave ford or recover"
+		service_timer = 3.0
+		return false
+	if nav.fuel <= 0.0 or not mechanical.consume_start():
+		service_notice = "Out of fuel" if nav.fuel <= 0.0 else "Battery too low / Service at a petrol station"
+		service_timer = 3.0
+		return false
+	return true
+
+func _service_tick(dt: float, held: bool) -> void:
+	service_timer = maxf(0.0,service_timer-dt)
+	if not held or not nav.near_pump or sim.running or kit.crank > 0.0 or absf(sim.speed) > 0.15:
+		service_progress = 0.0
+		return
+	if service_progress < SERVICE_SECONDS:
+		service_progress += dt
+		if service_progress >= SERVICE_SECONDS:
+			mechanical.service()
+			tyres.repair()
+			ford.recover()
+			service_notice = "Serviced / Battery, wear and tyres"
+			service_timer = 3.0
+
 func _ready() -> void:
+	kit.start_allowed = _mechanical_start
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -185,6 +220,23 @@ func _ready() -> void:
 	add_child(precipitation)
 	add_child(weather_audio)
 	add_child(terrain)
+	# A visual ford strip on the optional gravel spur; no collider or road changes.
+	var water := MeshInstance3D.new()
+	var strip := PlaneMesh.new()
+	strip.size = Vector2(8.6,Ford.FORD_HALF_LENGTH*1.86)
+	var water_material := StandardMaterial3D.new()
+	water_material.albedo_color = Color("446b78")
+	water_material.roughness = 0.48
+	strip.material = water_material
+	water.mesh = strip
+	water.position = Alps.point(Ford.FORD_STATION,Alps.spur(Ford.FORD_STATION),0.035)
+	water.rotation.y = Alps.heading(Ford.FORD_STATION,true)
+	add_child(water)
+	add_child(status_mechanical)
+	status_mechanical.position = Vector2(14,104)
+	status_mechanical.add_theme_font_size_override("font_size",13)
+	status_mechanical.add_theme_constant_override("outline_size",6)
+	status_mechanical.modulate = Color("fcefca")
 	terrain.load_at(0,1,true)
 	build_car()
 	var panel := hud
@@ -381,7 +433,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if event.keycode==KEY_ESCAPE:
 				remap = -1
 				action_keys = defaults.duplicate()
-			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
 				action_keys[remap] = event.keycode
 				remap += 1
 			if remap==8 or remap==-1:
@@ -422,6 +474,10 @@ func handle(code: int) -> void:
 			remap = 0
 			_pause_weather()
 		KEY_M: sim.assist = not sim.assist
+		KEY_T:
+			ford.traction_assist = not ford.traction_assist
+			service_notice = "FWD loose-ground assist " + ("ON" if ford.traction_assist else "OFF")
+			service_timer = 3.0
 		KEY_F6: sim.toggle_log()
 		KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(code-KEY_0)
 		KEY_B: sim.select(-1)
@@ -451,6 +507,7 @@ func reset() -> void:
 	if not assisted:
 		sim.gear = 0
 	place(s)
+	ford.recover()
 	if nav.fuel<=0:
 		sim.running = false
 		sim.engine = 0
@@ -490,22 +547,39 @@ func _physics_process(dt: float) -> void:
 		_sky_elapsed = 0.0
 		_refresh_climate()
 	Alps.sample(sim,weather.wetness,weather.snow_cover,weather.temperature_c)
+	var station := Alps.station(sim.position)
+	ford.step(dt,Ford.depth_at(station,Alps.offset_at(sim.position,station)),sim.speed,sim.running or kit.crank > 0.0)
+	if ford.flooded:
+		sim.running = false
+		kit.crank = 0.0
+	var accessory := (4.0 if kit.wiper > 0 else 0.0) + (2.0 if kit.signal_dir != 0 else 0.0)
+	mechanical.step(dt,sim.running,sim.rpm,sim.throttle,sim.speed,weather.temperature_c,kit.lights > 0,accessory)
+	tyres.tick(dt,sim.speed,sim.surface,sim.slip,weather.temperature_c)
+	sim.m7_engine_factor = mechanical.torque_factor()*tyres.power_modifier()
+	for i in 4:
+		sim.m7_tyre_factors[i] = tyres.grip_modifier(i)
+	sim.grip *= ford.grip_multiplier
+	drive = ford.assisted_throttle(drive,sim.surface in ["Gravel","Grass"],sim.speed,maxf(absf(sim.slip[0]),absf(sim.slip[1])))
 	if nav.fuel<=0:
 		kit.crank = 0
 		sim.running = false
 	var previous_pos := sim.position
 	sim.step(dt,drive,brake,steer,clutch,kit.crank>0,hand)
+	sim.speed = move_toward(sim.speed,0.0,ford.drag_mps2*dt)
 	if absf(sim.speed)>0.2:
 		kit.door_open = false
 	door.rotation.y = move_toward(door.rotation.y,1.1 if kit.door_open else 0.0,dt*2.6)
 	glass.position.y = move_toward(glass.position.y,0.59 if kit.glass_down else 1.13,dt*0.5)
 	var s := Alps.station(sim.position)
 	terrain.constrain(sim,s)
+	if terrain.collision_wheel >= 0:
+		tyres.impact(terrain.collision_wheel,terrain.collision_speed)
 	_weather_exposure = Alps.weather_exposure(s,Alps.offset_at(sim.position,s))
 	weather_audio.update_weather(dt,weather.rain*_weather_exposure,weather.snow*_weather_exposure,
 		weather.fog,weather.wind*lerpf(0.14,1.0,_weather_exposure))
 	_step_roads(dt, previous_pos, Alps.station(sim.position))
 	nav.update(sim,dt,Input.is_key_pressed(KEY_F))
+	_service_tick(dt,Input.is_key_pressed(KEY_Y))
 	terrain.load_at(s,nav.direction)
 	sim.log_tick()
 	kit.update(dt,sim,brake,Input.is_key_pressed(KEY_G))
@@ -528,6 +602,16 @@ func _physics_process(dt: float) -> void:
 func _process(delta: float) -> void:
 	if driving and remap < 0:
 		precipitation.update_weather(delta,camera,weather.rain*_weather_exposure,weather.snow*_weather_exposure)
+	status_mechanical.visible = driving and remap < 0 and nav.mode != 1 and not capture
+	if status_mechanical.visible:
+		var other := "  |  Ford %.2f m" % ford.water_depth if ford.water_depth > 0.02 else ""
+		status_mechanical.text = "Coolant %.0f°C  •  Battery %.0f%%  •  %s%s" % [mechanical.coolant_c,mechanical.battery_soc*100.0,tyres.summary(),other]
+		if ford.flooded:
+			status_mechanical.text += "\nEngine flooded / dry out or recover"
+		elif service_timer > 0.0:
+			status_mechanical.text += "\n" + service_notice
+		elif nav.near_pump and not sim.running:
+			status_mechanical.text += "\nHold Y to service  •  Hold F to refuel"
 	road_hud.visible = driving and remap < 0 and nav.mode != 1
 	if road_hud.visible:
 		# Reserve the upper-left for instruments in cockpit; otherwise leave the

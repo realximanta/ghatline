@@ -29,6 +29,8 @@ var running := true
 var throttle := 0.0
 var transferred := 0.0
 var grip := 0.95
+var m7_engine_factor := 1.0
+var m7_tyre_factors := [1.0,1.0,1.0,1.0]
 var grade := 0.0
 var bumps := false
 var rpm: float:
@@ -54,7 +56,7 @@ func powertrain(h: float, gas: float, pedal: float, starter: bool) -> float:
 	var torque := -9.0-0.031*engine
 	if running and rpm < 6450:
 		var governor := clampf((940.0-rpm)/250.0,0,0.7)
-		torque += Car.torque(rpm)*maxf(governor,throttle)
+		torque += Car.torque(rpm)*maxf(governor,throttle)*m7_engine_factor
 	if starter and not running:
 		torque += 48.0
 	engine = maxf(0,engine+h*torque/Car.ENGINE_INERTIA)
@@ -117,7 +119,7 @@ func substep(h: float, gas: float, brake: float, steering: float, pedal: float, 
 		# Bound longitudinal relaxation by the impulse required to remove relative velocity.
 		var stiffness := minf(35000.0/maxf(absf(longitudinal),2),1.0/(h*(Car.RADIUS**2/Car.WHEEL_INERTIA+4.0/Car.MASS)))
 		var corner := -37000.0*atan2(sideways,maxf(absf(longitudinal),3.0))
-		var capacity: float = grip*normal[i]*clampf(1.08-normal[i]/30000,0.80,1.05)
+		var capacity: float = grip*float(m7_tyre_factors[i])*normal[i]*clampf(1.08-normal[i]/30000,0.80,1.05)
 		var force := Vector2(delta*stiffness,corner).limit_length(capacity)
 		omega[i] -= h*force.x*Car.RADIUS/Car.WHEEL_INERTIA
 		var forward := c*force.x-s*force.y

@@ -1,17 +1,8 @@
-# GHATLINE M6.1 — graphics and rendering overhaul
+# GHATLINE M7 — mechanical systems and optional off-road ford
 
-Base: `dev/ghatline` at `239835117ebb1e40dbd878069ad322d6e2bc4ffa` (M6 merged). The owner reported playing M6 on Windows. No frame-time result supplied. Active branch: `feat/m6.1-graphics-overhaul`; draft PR #8. No merge or publication.
-
-## What changed
-- Streamed cells use one shared, opaque material with a small mipmapped data tile for asphalt, gravel, meadow, rock, snow, stucco, timber and slate. Lane paint and other original surface colors retain a neutral treatment.
-- Spruce silhouettes use a shared low-triangle crown; Alpine houses have pitched roofs, gables, balconies and shutters in the existing cell batch. Fixture tests cover both sides of the road. No extra gameplay colliders.
-- Cloud cover, local fog and light remain coupled to the existing weather model and renderer. All assets are original and documented in `ASSETS.md`.
-- Captures use the same camera transform, route, weather/time and 1280×720 size on both revisions. CI makes the before/after files and the Windows test build available separately.
-
-## Verification and limits
-- The exact M6 base passed the headless gameplay regressions. The integrated preview passed the M5 and M6 scene suites; the candidate must also pass the bundled CI at its own head.
-- The ordered obstacle footprints match across all 66 streamed cells. No vehicle dynamics, input, collision radii, traffic, or weather physics were changed.
-- Local headless checks are not visual screenshots, Windows startup, or a physical HD 4600 benchmark. Keep the 1280×720 target with 960×540 and 854×480 alternatives. Review hosted screenshots and Windows smoke before asking the owner to test.
-- On the target PC, compare the same daytime route sections, drive through village/tunnel/bridge, try heavy weather, and note smoothness, settings and any FPS. Stop and wait for the owner's approval before M7 or any merge.
-
-Production sequence after M6.1: ten further batches, one for each M7, M8, M9, M9.1, M10, M11, M11.1, M12, M13, M14. The owner requested GPT-6.2 Astra Ultra for every worker. Do not advance past M6.1, M9.1, or M11.1 without physical owner approval. Do not merge or publish without approval.
+- Based on `dev/ghatline` after owner-tested, approved and merged M6.1 (94d5e91).
+- Active branch `feat/m7-mechanical-systems`. Existing fuel, weather, keyboard, and menu remain. No merge or release.
+- Added battery and alternator, starter draw, coolant and wear, per-wheel pressure and damage, collision punctures, station repairs, optional shallow/deep gravel ford, flooding/drying and a toggleable FWD throttle assist. Healthy grip/torque remains unchanged.
+- Local Godot 4.8: powertrain 20/20, tyres 19/19, off-road 28/28, M7 integrated scene 10/10 and existing M5/M6 scene checks passed. Windows packaged startup remains a separate hosted check.
+- Owner test: before starting, inspect the new mechanical readout; start with I; try the optional ford around Val Sera station 3060 m; operate service at a station with the engine off by holding Y for two seconds; F still refuels. T toggles FWD traction assist, not 4WD. No physical Windows performance claim.
+- M7 and M8 develop in parallel with three GPT-6.2 Astra Ultra workers per milestone. Integrate and test M7 first. M8 is a separate stacked candidate, never a merge. Do not advance work past the next required graphics approval.
