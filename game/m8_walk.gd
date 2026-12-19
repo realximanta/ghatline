@@ -4,6 +4,7 @@ extends RefCounted
 ## This object reads the car and streamed solids; it never moves/resets either.
 const A = preload("res://alps.gd")
 const J = preload("res://junction_layout.gd")
+const Fleet = preload("res://m9_vehicles.gd")
 const HEIGHT := 1.62
 const RADIUS := 0.30
 const SPEED := 2.10 # metres/second, not game kilometres/hour
@@ -18,6 +19,8 @@ var position := Vector3.ZERO
 var yaw := 0.0
 var pitch := 0.0
 var message := ""
+var _measure_id := ""
+var _measure_scale := Vector2.ONE
 
 func reset() -> void:
 	on_foot = false
@@ -40,10 +43,19 @@ static func planar_dist_sq(a: Vector3, b: Vector3) -> float:
 static func stopped(sim) -> bool:
 	return absf(sim.speed) <= STOPPED and absf(sim.lateral) <= STOPPED and absf(sim.yaw_rate) <= 0.1
 
-static func _car_point(sim, local: Vector3) -> Vector3:
-	return sim.position + local.rotated(Vector3.UP,sim.yaw)
+func _dimensions(sim) -> Vector2:
+	var id: String = sim.vehicle_id if "vehicle_id" in sim else "kaveri"
+	if id != _measure_id:
+		var p := Fleet.profile(id)
+		_measure_scale = Vector2(float(p.width)/1.65,float(p.wheelbase)/2.4) if not p.is_empty() else Vector2.ONE
+		_measure_id = id
+	return _measure_scale
 
-static func _supported(p: Vector3) -> Vector3:
+func _car_point(sim, local: Vector3) -> Vector3:
+	var scale := _dimensions(sim)
+	return sim.position + Vector3(local.x*scale.x,local.y,local.z*scale.y).rotated(Vector3.UP,sim.yaw)
+
+func _supported(p: Vector3) -> Vector3:
 	var station := A.station(p)
 	var lat := A.offset_at(p,station)
 	# The playable corridor ends before the first climbing mountainside band.
@@ -84,7 +96,8 @@ func _clear(p: Vector3, sim, active: Dictionary, blocked: Callable) -> bool:
 				if planar_dist_sq(p,solid[0]) <= combined*combined:
 					return false
 	var local: Vector3 = (p-sim.position).rotated(Vector3.UP,-sim.yaw)
-	if absf(local.x)<0.84+RADIUS and local.z> -2.91-RADIUS and local.z<0.89+RADIUS:
+	var scale := _dimensions(sim)
+	if absf(local.x)<0.84*scale.x+RADIUS and local.z> -2.91*scale.y-RADIUS and local.z<0.89*scale.y+RADIUS:
 		return false
 	return not blocked.is_valid() or not bool(blocked.call(p))
 

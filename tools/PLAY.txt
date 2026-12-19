@@ -1,4 +1,4 @@
-GHATLINE M8  /  Windows x64  /  Kaveri  /  Playtest candidate
+GHATLINE M9  /  Windows x64  /  Kaveri  /  Playtest candidate
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -40,3 +40,8 @@ M8: Stop and hold H, then press P to get out. Use WASD or arrows and mouse
 on foot. Press P back at the driver door to enter. F interacts with nearby
 passengers; at a petrol pump (engine off, car nearby) hold F to refuel.
 Try the passenger marker at Larch village on the verge around route 138 m.
+
+M9: Choose a car in the existing menu. Kaveri and Konkan are hatchbacks,
+Nilgiri is a compact crossover, and Satpura is an off-road SUV. With Satpura
+stopped, press 7 to toggle 2H / 4H. Stop, switch off and be seated without
+a passenger to swap cars. Each car keeps its own in-session condition and fuel.

@@ -14,6 +14,8 @@ const RUN_LOAD_A := 8.0
 const OVERHEAT_C := 108.0
 const REDLINE_RPM := 6450.0
 
+var battery_capacity_ah := CAPACITY_AH
+var redline_rpm := REDLINE_RPM
 var battery_soc := 0.9
 var coolant_c := 20.0
 var wear := 0.0
@@ -28,7 +30,7 @@ func can_start() -> bool:
 func consume_start() -> bool:
 	if not can_start():
 		return false
-	battery_soc = maxf(0.0, battery_soc - START_LOAD_A * START_PULSE_S * ELECTRICAL_TIME_SCALE / (CAPACITY_AH * 3600.0))
+	battery_soc = maxf(0.0, battery_soc - START_LOAD_A * START_PULSE_S * ELECTRICAL_TIME_SCALE / (battery_capacity_ah * 3600.0))
 	return true
 
 ## No Nodes, timers or random rolls. Time advances only when called by the
@@ -49,7 +51,7 @@ func step(dt: float, running: bool, rpm: float, throttle_01: float, speed_mps: f
 	var charge_a := minf(24.0, maxf(0.0, 1.0 - battery_soc) * 32.0)
 	alternator_amps = minf(capacity_a, load_a + charge_a)
 	net_battery_amps = alternator_amps - load_a
-	battery_soc = clampf(battery_soc + net_battery_amps * dt * ELECTRICAL_TIME_SCALE / (CAPACITY_AH * 3600.0), 0.0, 1.0)
+	battery_soc = clampf(battery_soc + net_battery_amps * dt * ELECTRICAL_TIME_SCALE / (battery_capacity_ah * 3600.0), 0.0, 1.0)
 	alternator_charging = net_battery_amps > 0.001 and battery_soc < 1.0
 
 	# A thermostat/fan equilibrium during normal operation; sustained large
@@ -58,7 +60,7 @@ func step(dt: float, running: bool, rpm: float, throttle_01: float, speed_mps: f
 	var target_c := ambient
 	var tau_s := 150.0 / (1.0 + airflow)
 	if running:
-		var stress := load_01 * clampf(revs / REDLINE_RPM, 0.0, 1.2)
+		var stress := load_01 * clampf(revs / redline_rpm, 0.0, 1.2)
 		target_c = 85.0 + 0.18 * (ambient - 15.0) + 48.0 * stress - 19.0 * airflow * stress
 		tau_s = 65.0
 	var old_c := coolant_c
@@ -67,7 +69,7 @@ func step(dt: float, running: bool, rpm: float, throttle_01: float, speed_mps: f
 		return
 	var mean_c := 0.5 * (coolant_c + old_c)
 	var overheat := maxf(0.0, (mean_c - OVERHEAT_C) / 18.0)
-	var redline := clampf((revs - 5200.0) / 1300.0, 0.0, 1.5) * load_01
+	var redline := clampf((revs - (redline_rpm-1250.0)) / 1300.0, 0.0, 1.5) * load_01
 	# Zero wear when parked; ordinary use degrades very slowly. Hot, sustained
 	# high RPM or spent oil accelerate deterioration, without random failures.
 	var oil_loss_per_s := (1.0 + redline * 3.0 + overheat * 8.0) / 36000.0
