@@ -221,3 +221,11 @@ Acceptance: Successful physical-owner hardware tests or explicitly documented un
 Do not publish an official release without owner authorization.
 
 Each milestone depends on acceptance of its predecessor. Check the integrated revision before branching.
+
+### Owner-directed delivery for M12–M14
+
+Develop in parallel, then integrate against each predecessor. Deliver three separate
+draft PRs and matching Windows candidates after their automated checks pass. The
+owner will test M12, M13 and M14 individually after the batch is built, report
+anything broken and decide when to merge. This changes the order of the physical
+tests, not the requirement to run them or to obtain separate release approval.

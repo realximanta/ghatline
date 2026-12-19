@@ -146,6 +146,9 @@ if grep -Eq '^(SCRIPT ERROR|ERROR):' m111-{lighting,shots}.log; then exit 1; fi
 timeout 90 godot --headless --path game --script ../tools/m12_feedback_test.gd 2>&1 | tee m12-feedback.log
 grep -Fxq 'GHATLINE_M12_FEEDBACK_PASS 95' m12-feedback.log
 if grep -Eq '^(SCRIPT ERROR|ERROR):' m12-feedback.log; then exit 1; fi
+timeout 90 godot --headless --path game --script ../tools/m12_controls_test.gd 2>&1 | tee m12_controls_test.log
+grep -Fxq 'GHATLINE_M12_CONTROLS_PASS' m12_controls_test.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m12_controls_test.log; then exit 1; fi
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'
