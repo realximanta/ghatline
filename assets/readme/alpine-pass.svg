@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="410" viewBox="0 0 1120 410">
+<title>GHATLINE key art, an illustrated Alpine pass at dusk</title>
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#111f2f"/><stop offset=".68" stop-color="#627680"/><stop offset="1" stop-color="#d7a67e"/></linearGradient>
+<linearGradient id="land" x2=".76" y2="1"><stop stop-color="#314d50"/><stop offset="1" stop-color="#0c171c"/></linearGradient>
+<linearGradient id="fade" x2="1" y2="0"><stop stop-color="#0a111a" stop-opacity=".99"/><stop offset=".44" stop-color="#0b1420" stop-opacity=".84"/><stop offset=".72" stop-color="#0c1520" stop-opacity="0"/></linearGradient>
+<linearGradient id="road" x2=".2" y2="1"><stop stop-color="#657578"/><stop offset="1" stop-color="#222d32"/></linearGradient>
+<clipPath id="bounds"><rect width="1120" height="410" rx="22"/></clipPath>
+<symbol id="pine" viewBox="0 0 20 34"><path d="M10 0 4 11h3L2 20h4L0 29h9v5h2v-5h9l-6-9h4l-5-9h3Z"/></symbol>
+</defs>
+<g clip-path="url(#bounds)">
+<rect width="1120" height="410" fill="url(#sky)"/>
+<circle cx="867" cy="105" r="45" fill="#f5be8a" opacity=".86"/>
+<path d="M564 111h467M622 119h365M659 128h415" stroke="#ffddbe" stroke-opacity=".18"/>
+<path d="m0 242 82-54 53 12 93-64 70 39 70-63 72 46 66-53 37 24 89-73 31 20 30-30 72 61 22-7 57 46 45-16 45 35 44-12 72 45v162H0Z" fill="#748b91"/>
+<path d="m607 77 25-21 31 20 30-30 72 61-22-3-19-18-19 1-12-16-18 21-19-4-14 8-12-21Z" fill="#d8e0df" opacity=".81"/>
+<path d="m0 227 97-53 55 30 88-68 85 31 54-36 71 57 108-52 98 63 78-37 47 34 117-69 69 14 73 50 80-32v251H0Z" fill="#425c67"/>
+<path d="m781 196 117-69 69 14 73 50-73-30-36 10-35-22-26 28-25-3Z" fill="#9baeb0" opacity=".48"/>
+<path d="M0 243c174-26 319-9 452-42 89-22 193 29 276 14 139-26 235-28 392-10v36H0Z" fill="#b7c1b9" opacity=".28"/>
+<path d="M0 218c139-17 199 7 280 25 172 40 249-7 319-26 51-15 92 23 144 23 146 0 257-119 377-137v307H0Z" fill="url(#land)"/>
+<path d="M522 292c126 28 195-53 313-54 92-1 186 11 285-57M616 325c127-6 174-75 282-65 75 7 151 1 222-38M622 344c141-6 183-61 298-71 76-7 151-4 200-28" fill="none" stroke="#7eb29f" stroke-opacity=".21"/>
+<g fill="#15282a">
+<use href="#pine" x="1100" y="103" width="37" height="64"/><use href="#pine" x="1064" y="127" width="37" height="63"/><use href="#pine" x="1031" y="148" width="30" height="51"/><use href="#pine" x="1001" y="165" width="26" height="45"/><use href="#pine" x="974" y="180" width="23" height="39"/><use href="#pine" x="926" y="199" width="21" height="38"/><use href="#pine" x="897" y="210" width="18" height="31"/><use href="#pine" x="704" y="218" width="16" height="29"/><use href="#pine" x="682" y="219" width="20" height="34"/>
+</g>
+<path d="M746 240c86-17 157-1 136 26-12 16-125 23-116 49 7 24 130 21 250 95h-235c-46-27-149-62-123-105 17-29 155-35 179-52 11-8-43-13-91-11Z" fill="#111a1e"/>
+<path d="M748 241c79-15 145-1 126 23-17 22-122 23-111 53 8 23 122 26 237 93H796c-54-28-155-62-132-103 18-32 155-36 177-57 11-10-49-9-93-8Z" fill="url(#road)"/>
+<path d="M749 241c79-13 130-3 109 15-21 19-133 29-145 54-18 35 113 61 184 100" fill="none" stroke="#f7c47e" stroke-width="2.7" stroke-dasharray="11 12" opacity=".94"/>
+<path d="m847 341 23-24 44-10 47 19 26 33-85 11Z" fill="#f3bf7c" opacity=".11"/>
+<g transform="translate(790 290)">
+<ellipse cx="81" cy="72" rx="83" ry="11" fill="#0b1217" opacity=".65"/>
+<path d="M17 44 39 18 91 12l41 18 14 16 6 20-22 8-90-2-25-8Z" fill="#0d151a" stroke="#2a393e" stroke-width="2"/>
+<path d="m20 42 22-22 49-7 42 20 12 15-52 12Z" fill="#c78552"/>
+<path d="m44 23 45-7 31 16-36 5Z" fill="#32444b"/>
+<path d="m41 25 42 14 7 16-65-13Z" fill="#485e63"/>
+<path d="m91 40 35-6 13 13-42 8Z" fill="#23363c"/>
+<path d="m97 57 45-10 6 15-49 10Z" fill="#965a3c"/>
+<path d="M20 45l70 14 7 13-70-4-10-8Z" fill="#e6a36a"/>
+<path d="m24 51 16 3-1 7-16-2zm53 11 15 2 2 6-17-1Z" fill="#ffe3aa"/>
+<path d="m45 59 27 5v5l-24-2Z" fill="#182327"/>
+<path d="M109 60c-1 22 16 22 20-4l-7 2z" fill="#0a1014"/>
+</g>
+<rect width="1120" height="410" fill="url(#fade)"/>
+<path d="M41 61h114M41 352h114M1033 61h45v43m0 205v43h-45" fill="none" stroke="#e8b17b" stroke-width="2" opacity=".84"/>
+<text x="42" y="96" font-family="monospace" font-size="16" fill="#e8b17b" letter-spacing="3.7">WINDOWS / OFFLINE</text>
+<text x="37" y="210" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="100" letter-spacing="-5" fill="#f7f0e8">GHATLINE</text>
+<text x="43" y="270" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" fill="#d9e6e5">Indian-inspired cars. Alpine passes.</text>
+<text x="43" y="326" font-family="monospace" font-size="12" letter-spacing="2" fill="#aec5c4">ILLUSTRATED KEY ART</text>
+</g><rect x="1" y="1" width="1118" height="408" rx="21" fill="none" stroke="#6a7e80" stroke-opacity=".65" stroke-width="2"/>
+</svg>
