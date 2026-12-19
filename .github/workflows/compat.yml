@@ -4,7 +4,7 @@ on:
     branches: ['feat/**', 'dev/ghatline']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   pull_request:
-    branches: ['dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles', 'feat/m10-game-modes', 'feat/m11-expanded-world']
+    branches: ['dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles', 'feat/m10-game-modes', 'feat/m11-expanded-world', 'feat/m12-hardware-controls', 'feat/m13-optimization-qa']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   workflow_dispatch:
 permissions:
@@ -13,7 +13,24 @@ concurrency:
   group: compatibility-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  wheel-helper:
+    name: Compile and test Windows wheel helper
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build wheel helper and run self-test and capability probe
+        shell: pwsh
+        run: ./tools/build_m12_ffb.ps1 -OutputDirectory "$PWD/ffb-out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghatline-native-wheel-helper
+          path: ffb-out/GhatlineWheel.exe
+          if-no-files-found: error
   package:
+    needs: wheel-helper
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -23,6 +40,12 @@ jobs:
           path: ~/.cache/ghatline
           key: godot-4.8-stable-linux-win64-v1
       - run: bash tools/build.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: ghatline-native-wheel-helper
+          path: out/
+      - name: Check that the Windows candidate includes the native wheel helper
+        run: test -s out/GhatlineWheel.exe
       - name: Mesa Compatibility frame
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a "$HOME/.cache/ghatline/godot" --audio-driver Dummy --path game --fixed-fps 60 -- --capture "$PWD"
@@ -49,7 +72,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M11.1-Windows-x64-candidate
+          name: GHATLINE-M12-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
@@ -59,12 +82,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M11.1-Windows-x64-candidate
+          name: GHATLINE-M12-Windows-x64-candidate
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
           Get-Content smoke.log
-          if ($p.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern GHATLINE_SMOKE)) { throw 'Failed packaged smoke' }
+          if ($p.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern GHATLINE_SMOKE) -or (Select-String -Path smoke.log -Pattern '^(SCRIPT ERROR|ERROR):')) { throw 'Failed packaged smoke' }
+          if (!(Test-Path GhatlineWheel.exe -PathType Leaf)) { throw 'Missing packaged wheel helper' }
+          & .\GhatlineWheel.exe --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged wheel helper self-test failed' }
 
   comparison:
     name: Retained M6.1 visual comparison

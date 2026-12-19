@@ -45,7 +45,7 @@ for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
 done
 cp tools/PLAY.txt ASSETS.md out/
 {
-  printf 'GHATLINE M11.1 • Windows x64 playtest candidate (not a release)\n'
+  printf 'GHATLINE M12 • Windows x64 playtest candidate (not a release)\n'
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
   printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'
@@ -143,6 +143,9 @@ grep -Fxq 'GHATLINE_M111_LIGHTING_PASS' m111-lighting.log
 timeout 120 godot --headless --path game --script ../tools/m111_capture.gd -- --validate-scenes-only 2>&1 | tee m111-shots.log
 grep -Fxq 'GHATLINE_M111_SHOTS_VALID 6' m111-shots.log
 if grep -Eq '^(SCRIPT ERROR|ERROR):' m111-{lighting,shots}.log; then exit 1; fi
+timeout 90 godot --headless --path game --script ../tools/m12_feedback_test.gd 2>&1 | tee m12-feedback.log
+grep -Fxq 'GHATLINE_M12_FEEDBACK_PASS 95' m12-feedback.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m12-feedback.log; then exit 1; fi
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'
