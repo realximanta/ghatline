@@ -1,4 +1,4 @@
-<img src="./assets/readme/alpine-pass.svg" width="1120" alt="Illustrated key art for GHATLINE: a compact car on a winding Alpine road at dusk.">
+<img src="./assets/readme/val-sera-cover.jpg" width="1200" alt="The orange Kaveri on a village road in Val Sera, captured in GHATLINE.">
 
 # GHATLINE
 
