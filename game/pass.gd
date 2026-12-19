@@ -669,6 +669,9 @@ func _save_climate() -> void:
 
 func _refresh_climate() -> void:
 	weather_sky.apply(weather.snapshot())
+	terrain.ground_material.set_shader_parameter("scenic_wetness",weather.wetness)
+	terrain.ground_material.set_shader_parameter("scenic_snow",weather.snow_cover)
+	terrain.ground_material.set_shader_parameter("scenic_wind",weather.wind)
 	_weather_label = "%s    •    %d m visibility" % [weather.status_text(),roundi(weather.visibility_m)]
 	# Lower target speeds independently from the posted limits used to issue fines.
 	_ai_weather_factor = clampf(minf(lerpf(0.44, 1.0, smoothstep(30.0,230.0,weather.visibility_m)),
