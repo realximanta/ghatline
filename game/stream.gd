@@ -1,11 +1,14 @@
 extends Node3D
 const A = preload("res://alps.gd")
 const Cell = preload("res://cell.gd")
+const AlpineTrees = preload("res://visual/alpine_trees.gd")
+const GroundMaterial = preload("res://visual/ground_material.gd")
 var active := {}
 var pending := {}
 var material := StandardMaterial3D.new()
 var cube := BoxMesh.new()
-var cone := CylinderMesh.new()
+var crown: ArrayMesh
+var ground_material: ShaderMaterial
 var last_cell := -1
 var target := []
 var built := 0
@@ -13,11 +16,9 @@ var built := 0
 func _init() -> void:
 	material.vertex_color_use_as_albedo = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cone.radial_segments = 7
-	cone.top_radius = 0
-	cone.bottom_radius = 1
-	cone.height = 1
-	cone.material = material
+	crown = AlpineTrees.crown_mesh()
+	crown.surface_set_material(0,material)
+	ground_material = GroundMaterial.make()
 	cube.material = material
 
 func batch(parent: Node3D, mesh: Mesh, items: Array) -> void:
@@ -41,14 +42,15 @@ func install(id: int,data: RefCounted) -> void:
 	arr[Mesh.ARRAY_VERTEX] = data.verts
 	arr[Mesh.ARRAY_NORMAL] = data.normals
 	arr[Mesh.ARRAY_COLOR] = data.colors
+	arr[Mesh.ARRAY_TEX_UV2] = data.material_kinds
 	var node := MeshInstance3D.new()
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	node.mesh = mesh
-	node.material_override = material
+	node.material_override = ground_material
 	add_child(node)
 	batch(node,cube,data.boxes)
-	batch(node,cone,data.pines)
+	batch(node,crown,data.pines)
 	active[id] = [node,data.solids]
 	built += 1
 

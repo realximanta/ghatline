@@ -25,13 +25,31 @@ cp "$cache"/templates/windows* "$dest/"
 export PATH="$cache:$PATH"
 godot --version | grep '^4.8.stable'
 test -s ASSETS.md
-# Reject new assets or extensions until reviewed and added to the allowlist.
-test -z "$(find game -type f ! -path '*/.godot/*' ! -name '*.gd' ! -name '*.uid' ! -name '*.tscn' ! -name project.godot ! -name export_presets.cfg)"
+# Review imported art and shader sources individually; never whitelist all PNGs.
+# The older game code/scenes keep their original allowed file types.
+while IFS= read -r -d '' file; do
+  case "$file" in
+    game/visual/ground_material.gd|game/visual/alpine_trees.gd|game/visual/alpine_houses.gd|game/visual/ground.gdshader|\
+    game/visual/ground_material.gd.uid|game/visual/alpine_trees.gd.uid|game/visual/alpine_houses.gd.uid|game/visual/ground.gdshader.uid|\
+    game/visual/surface_tile.png|game/visual/surface_tile.png.import|\
+    game/visual/alpine_cirrus.png|game/visual/alpine_cirrus.png.import|game/visual/source/bake_cirrus.py) ;;
+    game/visual/*) echo "Unreviewed M6.1 visual asset: $file" >&2; exit 1 ;;
+    *.gd|*.uid|*.tscn|game/project.godot|game/export_presets.cfg) ;;
+    *) echo "Unreviewed game file: $file" >&2; exit 1 ;;
+  esac
+done < <(find game -path '*/.godot' -prune -o -type f -print0)
+python3 tools/m61_surface_tile.py --check
 for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/$file" -o "out/$file"
   test -s "out/$file"
 done
-cp tools/PLAY.txt out/
+cp tools/PLAY.txt ASSETS.md out/
+{
+  printf 'GHATLINE M6.1 • Windows x64 playtest candidate (not a release)\n'
+  printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
+  printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
+  printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'
+} > out/CANDIDATE.txt
 godot --headless --path game --import
 timeout 30 godot --headless --path game -s check.gd
 timeout 30 godot --headless --path game -s ../tools/session.gd
@@ -53,6 +71,11 @@ for suite in weather_model_test weather_grip_test weather_sky_test precipitation
   if grep -Eq '^(SCRIPT ERROR|ERROR):' "$log"; then exit 1; fi
 done
 grep -qx GHATLINE_M6_SCENE_PASS m6-m6.log
+timeout 120 godot --headless --path game --script ../tools/m61_geometry.gd 2>&1 | tee m61-geometry.log
+grep -Fxq GHATLINE_M61_GEOMETRY_PASS m61-geometry.log
+timeout 90 godot --headless --path game --script ../tools/m61_capture.gd -- --validate-scenes-only 2>&1 | tee m61-scenes.log
+grep -Fxq 'GHATLINE_M61_SHOTS_VALID 4' m61-scenes.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m61-{geometry,scenes}.log; then exit 1; fi
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'
