@@ -1,10 +1,7 @@
-# M6 · feat/m6-weather · draft PR #7
+# GHATLINE M6.1 — graphics and rendering overhaul
 
-Base: M5 merged in 2b3b75c after the owner tested it on Windows. Previous M6 checkpoint: 303f4b2. No merge, tag or release.
-
-Godot 4.8 Compatibility. Run `bash tools/build.sh` for the original regression suites, M6 weather model, wet/snow/ice braking, sky, precipitation, audio and playable-scene tests, cold drive smoke and Windows export. See docs/testing/M6.md for physical PC validation.
-
-- Weather is offline and advances with game time, with selectable presets, start time, day length and a Weather FX toggle in the pause menu.
-- Fog, sun, sky and fixed-cost precipitation are separate from M5's terrain. Wetness, snow and freezing temperatures affect grip; traffic adapts without changing the posted speed limit.
-- Weather ambience uses procedural audio. The V12-style engine preset is not part of M6. Engine thermals and deeper wear belong to M7.
-- Verify visual and audio quality on the owner's PC after downloading the exact-head Windows package. Do not infer physical FPS from CI.
+- Base `dev/ghatline` at `239835117ebb1e40dbd878069ad322d6e2bc4ffa`. M6 weather is merged through PR #7 and the owner reports testing it. No measured hardware FPS has been provided.
+- Branch `feat/m6.1-graphics-overhaul`; current checkpoint records the revised roadmap. M0–M6 stay intact; M6.1 is next, M9.1 follows M9 and M11.1 follows M11. No milestone has been renumbered or restarted.
+- Re-run existing M0–M6 regression checks and capture baseline Val Sera views before modifying assets. Use Godot Compatibility and keep rendering presentation separate from physics, route geometry, traffic, and controls.
+- First implementation: build a small reusable terrain/road material and scenery asset pipeline; record provenance and compare the same cameras, weather, time and resolution. Keep scalable low settings and target playable 1280×720 on Windows 10 / i5-4440 / HD 4600 / 8 GB.
+- Delivery gates: verified regression results, before/after screenshots, downloadable Windows build and owner’s physical review. No advancement, merge, tag, or publication without approval.
