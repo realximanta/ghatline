@@ -1,4 +1,4 @@
-GHATLINE M9.1  /  Windows x64  /  Kaveri  /  Playtest candidate
+GHATLINE M10  /  Windows x64  /  Kaveri  /  Playtest candidate
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -52,3 +52,10 @@ stop, the L/Z/X lights and indicators, and J wipers in rain. Check the forward
 view and instrument readability, and use P to get out and look at the paint,
 wheels and door seams. Report stutter or any clipping; try the existing lower
 resolution presets if needed. This is a graphics playtest, not a release.
+
+M10: Game Mode in the existing menu selects Free Roam, Road Trip (two
+itineraries), Off-road (gravel and ford), Career, or Driving School. Park
+with the engine off and no passenger before changing mode. Esc pauses and
+resumes progress. Career saves locally, charges 2 cr/L fuel and 15 cr per
+service, and uses the real traffic citations. School uses the actual roads;
+R restarts its lesson. Use the on-screen goal, not a different key layout.

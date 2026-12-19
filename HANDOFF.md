@@ -1,6 +1,5 @@
-# GHATLINE M9.1 — automotive visual realism
+# GHATLINE M10 — game modes
 
-- Candidate branch: `feat/m9.1-vehicle-visuals`, stacked on `feat/m8-character-npcs` after the owner merged M9 (merge `a6c9e18`, with the same content as verified M9 source `33ecc027f69087251241eb3aef3684897e235635` ([draft PR #11](https://github.com/realximanta/ghatline/pull/11), [green Windows compatibility workflow](https://github.com/realximanta/ghatline/actions/runs/50487806779))). No merge, tag, or release.
-- Rebuild Kaveri and Konkan hatchbacks, Nilgiri crossover and Satpura off-road SUV with original curved coachwork, model-specific wheels, transparent moving driver windows, interior fascia/seats and live mechanical instrument needles. Asset recipes and attribution are in `ASSETS.md`. Keep Godot 4.8 Compatibility; do not extrapolate CI graphics performance to HD 4600.
-- Keep original physics, camera / door / window / passenger anchors, lights, tyres and vehicle selection rules. Preserve the existing menu layout. Physical 1280×720 playtest and explicit owner approval still gate M10.
-- CI must produce a Windows package, startup check, matched 720p pictures from the exact M9 baseline and this candidate, and retained road-scene comparisons. See `tools/PLAY.txt` for a short owner test. No approval or CI success is implied by this note.
+- Separate candidate `feat/m10-game-modes`, based on the merged M9.1 build (`d25e861386e53f2819de70997aaa2d8e192026d0`). The owner tested M9.1 on their PC and approved M10/M11.
+- Default Free Roam keeps the original route, vehicle choice, and controls. Road Trip itineraries and Off-road use real route objectives. Driving School reads actual steering, speed, gear, braking and junction state. Career adds jobs, local credits, fuel/service costs, traffic penalties and unlockable cars with local saves.
+- No menu redesign; only functional controls. No merge, tag or release. M11 uses a separate expanded-world branch and excludes the M11.1 environmental polish.
