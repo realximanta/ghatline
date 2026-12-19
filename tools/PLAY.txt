@@ -1,4 +1,4 @@
-GHATLINE M7  /  Windows x64  /  Kaveri  /  Playtest candidate
+GHATLINE M8  /  Windows x64  /  Kaveri  /  Playtest candidate
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -35,3 +35,8 @@ M7: T toggles the optional FWD loose-ground assist. At a petrol station with
 engine off and stopped, hold Y for service; F remains refuel. The optional
 gravel ford at station 3060 has a shallow line on the side nearer the main
 road. Deep water can flood the engine; get back to dry ground or use R recovery.
+
+M8: Stop and hold H, then press P to get out. Use WASD or arrows and mouse
+on foot. Press P back at the driver door to enter. F interacts with nearby
+passengers; at a petrol pump (engine off, car nearby) hold F to refuel.
+Try the passenger marker at Larch village on the verge around route 138 m.

@@ -4,7 +4,7 @@ on:
     branches: ['feat/**', 'dev/ghatline']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   pull_request:
-    branches: ['dev/ghatline']
+    branches: ['dev/ghatline', 'feat/m7-mechanical-systems']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   workflow_dispatch:
 permissions:
@@ -29,12 +29,12 @@ jobs:
           test -s view8.png && test -s view16.png && test -s view24.png && test -s view32.png && test -s view40.png && test -s view56.png && test -s view80.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M7-regression-frames
+          name: GHATLINE-M8-regression-frames
           path: view*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M7-Windows-x64-candidate
+          name: GHATLINE-M8-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M7-Windows-x64-candidate
+          name: GHATLINE-M8-Windows-x64-candidate
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
@@ -114,6 +114,6 @@ jobs:
             'Not a frame-rate measurement or physical Windows hardware sign-off.' > comparison/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M7-graphics-regression-720p
+          name: GHATLINE-M8-graphics-regression-720p
           path: comparison/
           if-no-files-found: error
