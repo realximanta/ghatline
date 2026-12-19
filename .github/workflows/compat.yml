@@ -3,6 +3,9 @@ on:
   push:
     branches: ['feat/**', 'dev/ghatline']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
+  pull_request:
+    branches: ['dev/ghatline']
+    paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +15,7 @@ concurrency:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -26,11 +29,12 @@ jobs:
           test -s view8.png && test -s view16.png && test -s view24.png && test -s view32.png && test -s view40.png && test -s view56.png && test -s view80.png
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M6-Alpine-frames
+          name: GHATLINE-M6.1-regression-frames
           path: view*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M6-Windows-x64
+          name: GHATLINE-M6.1-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
@@ -40,9 +44,76 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M6-Windows-x64
+          name: GHATLINE-M6.1-Windows-x64-candidate
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
           Get-Content smoke.log
           if ($p.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern GHATLINE_SMOKE)) { throw 'Failed packaged smoke' }
+
+  comparison:
+    name: Matched M6 and M6.1 visual captures
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      M6_BASE: 239835117ebb1e40dbd878069ad322d6e2bc4ffa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.M6_BASE }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+          fail-on-cache-miss: true
+      - name: Capture identical shots with the same camera script at native 720p
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$PWD"
+          gd="$HOME/.cache/ghatline/godot"
+          test "$(git -C baseline rev-parse HEAD)" = "$M6_BASE"
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          harness="$base/candidate/tools/m61_capture.gd"
+          test -s "$harness"
+          mkdir -p comparison
+          for source in baseline candidate; do
+            label=before
+            if [[ "$source" = candidate ]]; then label=after; fi
+            out="$base/comparison/$label"
+            mkdir -p "$out"
+            export XDG_DATA_HOME="$RUNNER_TEMP/capture-data-$label"
+            export XDG_CONFIG_HOME="$RUNNER_TEMP/capture-config-$label"
+            export XDG_CACHE_HOME="$RUNNER_TEMP/capture-cache-$label"
+            timeout 90 "$gd" --headless --path "$base/$source/game" --import >"$out/import.log" 2>&1
+            timeout 120 "$gd" --headless --path "$base/$source/game" --script "$base/candidate/tools/m61_geometry.gd" 2>&1 | tee "$out/geometry.log"
+            grep -Fxq 'GHATLINE_M61_GEOMETRY_PASS' "$out/geometry.log"
+            grep -Ex 'GHATLINE_OBSTACLE_FOOTPRINTS [a-f0-9]{64}' "$out/geometry.log" > "$out/collision-signature.txt"
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 1280x720x24' \
+              "$gd" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 \
+              --path "$base/$source/game" --script "$harness" -- "$out" 2>&1 | tee "$out/capture.log"
+            if grep -Eq '^(SCRIPT ERROR|ERROR):' "$out"/{capture,geometry,import}.log; then exit 1; fi
+            grep -Fxq 'GHATLINE_M61_CAPTURE_OK 4' "$out/capture.log"
+            for shot in village viaduct gravel summit; do
+              test -s "$out/$shot.png"
+              python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); assert b[:8]==bytes.fromhex("89504E470D0A1A0A") and struct.unpack(">II",b[16:24])==(1280,720)' "$out/$shot.png"
+            done
+            test -s "$out/capture.json"
+            git -C "$source" rev-parse HEAD > "$out/source-commit.txt"
+          done
+          cmp comparison/before/collision-signature.txt comparison/after/collision-signature.txt
+          python3 -c 'import json; load=lambda path: json.load(open(path))["shots"]; assert load("comparison/before/capture.json")==load("comparison/after/capture.json"), "Capture cameras differ"'
+          printf '%s\n' 'Matched 1280x720 Godot Compatibility screenshots, software Mesa.' \
+            'Not a frame-rate measurement or physical Windows hardware sign-off.' > comparison/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M6.1-before-after-720p
+          path: comparison/
+          if-no-files-found: error

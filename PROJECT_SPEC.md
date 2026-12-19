@@ -841,7 +841,7 @@ Use original, procedurally synthesized or appropriately licensed audio.
 
 # 19. GRAPHICS AND OPTIMIZATION
 
-Graphics must resemble a polished realistic driving game while scaling down to old integrated GPUs.
+Graphics must resemble a polished realistic driving game while scaling down to older integrated GPUs. Use early Euro Truck Simulator 2, Test Drive Unlimited 2, Need for Speed: Hot Pursuit (2010), and Assassin's Creed Brotherhood as visual references, not sources of assets. The owner can run Assassin's Creed Brotherhood; that is a reason to pursue stronger art direction, not proof of GHATLINE's frame rate. On Windows 10, i5-4440, Intel HD Graphics 4600 and 8 GB RAM, target playable 1280×720 with scalable lower-resolution options. Retain Godot Compatibility unless measured evidence justifies a change.
 
 Create presets:
 
@@ -1169,6 +1169,15 @@ Acceptance: Reliable driving through representative traffic without severe simul
 
 Acceptance: Weather and time produce both visible and measurable mechanical consequences.
 
+## M6.1 — Graphics and rendering overhaul
+
+- Replace primitive scenery and flat materials with textured terrain and roads, more convincing vegetation and buildings, layered mountains, and atmospheric light.
+- Establish a reusable asset pipeline for licensed textures and properly modelled low-cost meshes. Record each source and license; use original assets where practical.
+- Preserve M0–M6 gameplay, physics, terrain collision, traffic, weather, controls, and test coverage. Keep Godot Compatibility unless measured evidence justifies a change.
+- Target playable 1280×720 on Windows 10, i5-4440, Intel HD Graphics 4600, and 8 GB RAM with scalable lower resolutions.
+
+Acceptance: Compare matching views before and after, run the M0–M6 regressions, deliver a downloadable Windows test build, and obtain physical owner approval before starting M7.
+
 ## M7 — Advanced mechanical systems and off-road
 
 - Fuel.
@@ -1205,6 +1214,13 @@ Acceptance: Complete vehicle-to-character interaction loop with persistent vehic
 
 Acceptance: Multiple Indian-inspired vehicle classes exhibit demonstrably different handling.
 
+## M9.1 — Automotive visual realism
+
+- Refine vehicle silhouettes, curved bodywork, wheels, glass, paint, dashboards, interiors, and cockpit details after M9 adds the vehicle collection.
+- Preserve verified dimensions, physics, cameras, and interactive controls.
+
+Acceptance: Matched screenshots and regression tests show the visual changes and preserved controls; the owner tests the Windows build and approves before M10.
+
 ## M10 — Game modes
 
 - Free Roam.
@@ -1228,6 +1244,13 @@ Acceptance: All approved modes provide functional gameplay rather than placehold
 - Environmental diversity.
 
 Acceptance: Meaningful world expansion without exceeding established memory and performance budgets.
+
+## M11.1 — Environmental realism and cinematic polish
+
+- Refine the expanded Alpine world after M11: distant mountains, forests, villages, water, weather visuals, lighting, and regional variety.
+- Preserve world-streaming and low-end performance budgets.
+
+Acceptance: Test representative regions, routes and weather, publish before/after evidence to the draft PR and provide a Windows build; the owner physically tests and approves before M12.
 
 ## M12 — Advanced hardware controls
 
@@ -1293,11 +1316,14 @@ Use dedicated feature branches:
 - feat/m4-alpine-world
 - feat/m5-traffic
 - feat/m6-weather
+- feat/m6.1-graphics-overhaul
 - feat/m7-mechanical-systems
 - feat/m8-character-npcs
 - feat/m9-vehicles
+- feat/m9.1-vehicle-visuals
 - feat/m10-game-modes
 - feat/m11-world-expansion
+- feat/m11.1-environmental-polish
 - feat/m12-hardware-controls
 - feat/m13-optimization
 - feat/m14-release-preparation
@@ -1308,7 +1334,7 @@ Do not assume an earlier milestone has been integrated merely because its branch
 
 Maintain draft pull requests targeting dev/ghatline.
 
-Verified milestone branches may be integrated into dev/ghatline after satisfying their acceptance criteria, provided integration does not destroy existing work.
+Verified milestone branches may be integrated only with explicit owner approval. At M6.1, M9.1, and M11.1, stop after the review build and wait for the owner’s physical Windows test and approval before advancing. Do not merge or publish without the owner’s approval.
 
 Never merge into main without explicit owner approval.
 
@@ -1483,6 +1509,8 @@ Do not recreate working systems unnecessarily.
 Do not rely on previous conversations being available.
 
 # 31. IMMEDIATE EXECUTION ORDER
+
+Current checkpoint: M0–M6 are retained. M6 is merged into `dev/ghatline` and the owner reports physical testing. Reproduce applicable baseline regressions before implementing M6.1. The bootstrap steps below are historical for this repository; do not repeat them or reset completed work.
 
 Begin immediately.
 

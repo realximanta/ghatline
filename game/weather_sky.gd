@@ -1,7 +1,9 @@
 extends RefCounted
 
 # Reuse the M4 procedural sky and its sole unshadowed directional light. No new
-# viewports, postprocessing, volumetric fog, textures, or per-car lights.
+# viewports, postprocessing, volumetric fog, runtime noise, or per-car lights.
+# One baked cloud-coverage map feeds the sky material's existing cover slot.
+const CIRRUS_PATH := "res://visual/alpine_cirrus.png"
 var _env: Environment
 var _sun: DirectionalLight3D
 var _sky: ProceduralSkyMaterial
@@ -14,6 +16,15 @@ func bind(environment: Environment, sun: DirectionalLight3D) -> void:
 	_sky = null
 	if _env != null and _env.sky != null:
 		_sky = _env.sky.sky_material as ProceduralSkyMaterial
+		if _sky != null:
+			# Broad blue vault, tighter warm horizon, small aureole instead of bloom.
+			_sky.sky_curve = 0.32
+			_sky.ground_curve = 0.21
+			_sky.sun_angle_max = 10.0
+			_sky.sun_curve = 0.24
+			# A raw checkout without imported assets still gets a complete gradient.
+			if ResourceLoader.exists(CIRRUS_PATH, "Texture2D"):
+				_sky.sky_cover = load(CIRRUS_PATH) as Texture2D
 	_last.clear()
 	if _env == null:
 		return
@@ -44,26 +55,36 @@ func apply(state: Dictionary) -> void:
 	var elevation := sin(phase)
 	var horizon_glow := clampf(1.0-absf(elevation)/0.38,0.0,1.0)
 	var cloud := maxf(overcast,maxf(rain*0.92,maxf(snow*0.88,mist*0.67)))
+	# The clear valley keeps a blue-grey veil behind warm sunlit rock. Low sun
+	# changes its hue, not the visibility value used by driving or AI.
 	var dawn := horizon_glow*(1.0-cloud)
-	var zenith := Color("0c162e").lerp(Color("387fba"),day)
-	var horizon := Color("202a42").lerp(Color("d8e6e9"),day)
-	horizon = horizon.lerp(Color("de9069"),dawn*0.86)
-	zenith = zenith.lerp(Color("1d2533").lerp(Color("768498"),day),cloud)
-	horizon = horizon.lerp(Color("30384a").lerp(Color("cdd3d6"),day),cloud)
-	var ground := Color("151c27").lerp(Color("677462"),day)
-	ground = ground.lerp(Color("3d4550").lerp(Color("abb5c1"),day),snow*0.65)
+	var sunset := smoothstep(12.0,17.0,hour)
+	var low_sun := Color("f7c098").lerp(Color("efa47c"),sunset)
+	var zenith := Color("101b31").lerp(Color("426e97"),day)
+	var horizon := Color("263246").lerp(Color("c4d4da"),day)
+	horizon = horizon.lerp(low_sun,dawn*0.89)
+	zenith = zenith.lerp(Color("202835").lerp(Color("74808c"),day),cloud)
+	horizon = horizon.lerp(Color("303847").lerp(Color("c0c8ca"),day),cloud)
+	var ground := Color("17202c").lerp(Color("6b7166"),day)
+	ground = ground.lerp(Color("414b55").lerp(Color("b1bec6"),day),snow*0.65)
 	if _sky != null:
 		_sky.sky_top_color = zenith
 		_sky.sky_horizon_color = horizon
 		_sky.ground_horizon_color = horizon
 		_sky.ground_bottom_color = ground
+		var ice_color := Color("e0e7e7").lerp(low_sun,dawn*0.8)
+		# Cirrus disperses into the overcast and disappears at night. Opacity
+		# is bounded; this slot is additive in Godot's Compatibility sky.
+		ice_color.a = day*(0.18+0.14*dawn)*(1.0-0.86*cloud)*(1.0-mist)
+		_sky.sky_cover_modulate = ice_color
 	_env.background_color = horizon
-	_env.ambient_light_color = Color("9cafdd").lerp(Color("e4effc"),day).lerp(Color("c3cbd0"),cloud*0.35)
-	_env.ambient_light_energy = lerpf(0.22,0.54,day) + 0.06*cloud*day
+	_env.ambient_light_color = Color("a5b5d9").lerp(Color("d5e3ef"),day).lerp(Color("c1cbd3"),cloud*0.50)
+	_env.ambient_light_energy = lerpf(0.22,0.48,day) + 0.10*cloud*day
 	_env.fog_light_color = horizon
 	_env.fog_light_energy = lerpf(0.38,1.0,day)
+	_env.fog_sun_scatter = day*(1.0-cloud)*lerpf(0.035,0.15,horizon_glow)
 	_env.fog_density = clampf(1.05/visibility_m,0.0007,0.033)
 	_sun.rotation_degrees = Vector3(-elevation*61.0,hour*15.0-180.0,0.0)
-	_sun.light_color = Color("fff1d3").lerp(Color("ffab72"),dawn).lerp(Color("d0dfec"),cloud*0.65)
+	_sun.light_color = Color("fff1dc").lerp(Color("ffb781"),dawn).lerp(Color("d4e2ec"),cloud*0.72)
 	_sun.light_energy = smoothstep(-0.01,0.55,elevation)*1.13*(1.0-0.76*cloud)
 

@@ -1,6 +1,6 @@
 # 25. DEVELOPMENT ROADMAP
 
-Develop sequentially through verified milestones.
+Develop sequentially through verified milestones. M6.1, M9.1, and M11.1 are added checkpoints; existing milestones keep their numbers and completed status. Use separate branches and draft PRs. Do not merge or publish without owner approval.
 
 ## M0 — Repository foundation and engine evaluation
 
@@ -98,6 +98,15 @@ Acceptance: Reliable driving through representative traffic without severe simul
 
 Acceptance: Weather and time produce both visible and measurable mechanical consequences.
 
+## M6.1 — Graphics and rendering overhaul
+
+- Replace primitive scenery and flat materials with textured terrain and roads, more convincing vegetation and buildings, layered mountains, and atmospheric light.
+- Establish a reusable asset pipeline for licensed textures and properly modelled low-cost meshes. Record each source and license; use original assets where practical.
+- Preserve M0–M6 gameplay, physics, terrain collision, traffic, weather, controls, and test coverage. Keep Godot Compatibility unless measured evidence justifies a change.
+- Target playable 1280×720 on Windows 10, i5-4440, Intel HD Graphics 4600, and 8 GB RAM with scalable lower resolutions.
+
+Acceptance: Compare matching views before and after, run the M0–M6 regressions, deliver a downloadable Windows test build, and obtain physical owner approval before starting M7.
+
 ## M7 — Advanced mechanical systems and off-road
 
 - Fuel.
@@ -134,6 +143,13 @@ Acceptance: Complete vehicle-to-character interaction loop with persistent vehic
 
 Acceptance: Multiple Indian-inspired vehicle classes exhibit demonstrably different handling.
 
+## M9.1 — Automotive visual realism
+
+- Refine vehicle silhouettes, curved bodywork, wheels, glass, paint, dashboards, interiors, and cockpit details after M9 adds the vehicle collection.
+- Preserve verified dimensions, physics, cameras, and interactive controls.
+
+Acceptance: Matched screenshots and regression tests show the visual changes and preserved controls; the owner tests the Windows build and approves before M10.
+
 ## M10 — Game modes
 
 - Free Roam.
@@ -157,6 +173,13 @@ Acceptance: All approved modes provide functional gameplay rather than placehold
 - Environmental diversity.
 
 Acceptance: Meaningful world expansion without exceeding established memory and performance budgets.
+
+## M11.1 — Environmental realism and cinematic polish
+
+- Refine the expanded Alpine world after M11: distant mountains, forests, villages, water, weather visuals, lighting, and regional variety.
+- Preserve world-streaming and low-end performance budgets.
+
+Acceptance: Test representative regions, routes and weather, publish before/after evidence to the draft PR and provide a Windows build; the owner physically tests and approves before M12.
 
 ## M12 — Advanced hardware controls
 

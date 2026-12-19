@@ -1,15 +1,17 @@
 extends RefCounted
 const A = preload("res://alps.gd")
 const J = preload("res://junction_layout.gd")
+const Houses = preload("res://visual/alpine_houses.gd")
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
+var material_kinds := PackedVector2Array()
 var boxes := []
 var pines := []
 var solids := []
 var rng := RandomNumberGenerator.new()
 
-func triangle(a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
+func triangle(a: Vector3,b: Vector3,c: Vector3,tint: Color,kind: float = 0.0) -> void:
 	var normal := (b-a).cross(c-a).normalized()
 	if normal.y<0:
 		normal = -normal
@@ -17,15 +19,16 @@ func triangle(a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
 		verts.append(v)
 		normals.append(normal)
 		colors.append(tint)
+		material_kinds.append(Vector2(kind,0.0))
 
-func quad(a: Vector3,b: Vector3,c: Vector3,d: Vector3,tint: Color) -> void:
-	triangle(a,b,c,tint)
-	triangle(a,c,d,tint)
+func quad(a: Vector3,b: Vector3,c: Vector3,d: Vector3,tint: Color,kind: float = 0.0) -> void:
+	triangle(a,b,c,tint,kind)
+	triangle(a,c,d,tint,kind)
 
-func ribbon(s: float,t: float,l: float,r: float,h: float,color: Color,branch := false) -> void:
+func ribbon(s: float,t: float,l: float,r: float,h: float,color: Color,branch := false,kind: float = 0.0) -> void:
 	var u := A.spur(s) if branch else 0.0
 	var v := A.spur(t) if branch else 0.0
-	quad(A.point(s,l+u,h),A.point(t,l+v,h),A.point(t,r+v,h),A.point(s,r+u,h),color)
+	quad(A.point(s,l+u,h),A.point(t,l+v,h),A.point(t,r+v,h),A.point(s,r+u,h),color,kind)
 
 func box(s: float,x: float,y: float,size: Vector3,tint: Color,tilt := 0.0) -> void:
 	var base := Basis(Vector3.UP,s/A.R)*Basis(Vector3.FORWARD,tilt)
@@ -37,26 +40,9 @@ func beam(a: Vector3,b: Vector3,width: float,height: float,tint: Color) -> void:
 
 func house(s: float,x: float) -> void:
 	var wall := [Color("f7ddad"),Color("efe6ce"),Color("c28b56")][rng.randi_range(0,2)] as Color
-	var sign_x := signf(x)
 	var roof := Color("713b2b") if rng.randf()>0.35 else Color("374757")
 	solids.append([A.point(s,x),5.0])
-	box(s,x,2.4,Vector3(8,5.5,9),wall)
-	box(s,x,4.5,Vector3(8.05,1.5,9.1),Color("80492f"))
-	for side in [-1,1]:
-		box(s,x+side*2.28,6.0,Vector3(5.4,0.34,10.4),roof,side*0.47)
-	for j in range(1,6):
-		box(s,x,5.0+0.33*j,Vector3(8.8-j*1.43,0.36,9),Color("6d3c28"))
-	box(s+2,x+1,7,Vector3(0.84,2.2,0.83),Color("a49789"))
-	for z in [-2.9,0,2.9]:
-		for h in [1.2,3.7]:
-			box(s+z,x-sign_x*4.04,h,Vector3(0.18,1.44,1.4),Color("503425"))
-			box(s+z,x-sign_x*4.15,h,Vector3(0.09,1.2,1.05),Color("334655"))
-			box(s+z,x-sign_x*4.2,h,Vector3(0.06,1.2,0.08),wall)
-			box(s+z,x-sign_x*4.2,h,Vector3(0.06,0.08,1.05),wall)
-	box(s,x-sign_x*4.54,2.62,Vector3(1.2,0.19,8.5),roof)
-	box(s,x-sign_x*5.08,3.26,Vector3(0.1,0.12,8.4),roof)
-	for k in 17:
-		box(s-4+k*0.5,x-sign_x*5.08,2.94,Vector3(0.12,0.64,0.14),roof)
+	Houses.append_house(self,s,x,wall,roof)
 
 func station(s: float) -> void:
 	box(s,16,5.1,Vector3(14,0.6,22),Color("eee9cb"))
@@ -97,7 +83,7 @@ func landscape(s: int,t: int,side: int) -> void:
 		var color := Color(["829656","829656","71874e","586e43","466047","66726b","777f82","b2babe","f1f3f3"][k])
 		if a.y-A.altitude(s)>147:
 			color = Color("eef4f6")
-		quad(previous,next,b,a,color)
+		quad(previous,next,b,a,color,5.0 if k>=8 or a.y-A.altitude(s)>147 else (4.0 if k>=5 else 3.0))
 		previous = a
 		next = b
 
@@ -108,9 +94,7 @@ func pine(s: float,x: float,h: float) -> void:
 	solids.append([p,0.27])
 	box(s,x,h*0.16,Vector3(0.32,h*0.36,0.32),Color("503e30"))
 	var base := Color("1a493c").lightened(rng.randf_range(0,0.12))
-	for j in 3:
-		var w := h*(0.205-0.04*j)
-		pines.append([Transform3D(Basis(Vector3.UP,s+j).scaled_local(Vector3(w,h*0.47,w)),p+Vector3.UP*h*(0.37+0.2*j)),base.lightened(0.045*j)])
+	pines.append([Transform3D(Basis(Vector3.UP,s).scaled_local(Vector3(h*0.205,h*0.87,h*0.205)),p+Vector3.UP*h*0.14),base])
 	var shadow := p+Vector3.DOWN*0.067
 	for k in 7:
 		var a := TAU*k/7
@@ -137,7 +121,7 @@ func junction_paint(s: float,t: float,patches: Array) -> void:
 		var left := maxf(s,rect[0])
 		var right := minf(t,rect[1])
 		if right>left:
-			ribbon(left,right,rect[2],rect[3],0.024,Color("555856"))
+			ribbon(left,right,rect[2],rect[3],0.024,Color("555856"),false,1.0)
 	if s>=J.SIGNAL_S+5 and t<=J.STOP_S-5 and int(s)%10==0:
 		ribbon(s,s+2.5,J.SIDE_X-0.07,J.SIDE_X+0.07,0.048,Color("eadfc2"))
 	# Main approach mark spans only the corresponding right-hand lane.
@@ -160,21 +144,21 @@ func build(id: int) -> void:
 		var road := Color("343e46" if wet else "46494b")
 		if tunnel:
 			road = Color("23282d")
-		ribbon(s,t,-4.65,4.65,0,road)
+		ribbon(s,t,-4.65,4.65,0,road,false,1.0)
 		if not patches.is_empty():
 			junction_paint(s,t,patches)
-		ribbon(s,t,-5.5,5.5,-0.036,Color("a29a86"))
+		ribbon(s,t,-5.5,5.5,-0.036,Color("a29a86"),false,2.0)
 		if s%10==0:
 			ribbon(s,s+3,-0.067,0.067,0.016,Color("f8edd1"))
 		if not tunnel and not bridge and not wet:
 			for track in [-3.1,-1.25,1.25,3.1]:
-				ribbon(s,t,track-0.31,track+0.31,0.004,Color("434648"))
+				ribbon(s,t,track-0.31,track+0.31,0.004,Color("434648"),false,1.0)
 		if A.spur(s+2.5)>0:
-			ribbon(s,t,-3.5,3.5,-0.022,Color("b49971"),true)
+			ribbon(s,t,-3.5,3.5,-0.022,Color("b49971"),true,2.0)
 			for lane in [-1,1]:
-				ribbon(s,t,lane*1.1-0.3,lane*1.1+0.3,-0.016,Color("9b835e"),true)
+				ribbon(s,t,lane*1.1-0.3,lane*1.1+0.3,-0.016,Color("9b835e"),true,2.0)
 		if A.forecourt(s+2.5):
-			ribbon(s,t,4.5,27,-0.014,Color("817e76"))
+			ribbon(s,t,4.5,27,-0.014,Color("817e76"),false,2.0)
 		# Dashed yield line on each departing gravel lane, not the main road.
 		if s==int(J.YIELD_LOW) or s==int(J.YIELD_HIGH):
 			var side := -1.0 if s==int(J.YIELD_LOW) else 1.0
@@ -206,7 +190,7 @@ func build(id: int) -> void:
 			if side<0 or (not J.mouth(s+2.5,2.5) and not A.forecourt(s) and not (0<A.spur(s) and A.spur(s)<9)):
 				ribbon(s,t,x-0.07,x+0.07,0.016,Color("faf2d9"))
 			if wet:
-				ribbon(s,t,side*2-0.56,side*2+0.56,0.006,Color("435361"))
+				ribbon(s,t,side*2-0.56,side*2+0.56,0.006,Color("435361"),false,1.0)
 			if bridge or tunnel:
 				var edge: float = side*5.1
 				beam(A.point(s,edge,0.65),A.point(t,edge,0.65),0.24,0.32,Color("d6d5c9"))
