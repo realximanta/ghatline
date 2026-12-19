@@ -1,10 +1,10 @@
 name: Compatibility
 on:
   push:
-    branches: ['feat/**', 'dev/ghatline']
+    branches: ['main', 'feat/**', 'dev/ghatline']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   pull_request:
-    branches: ['dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles', 'feat/m10-game-modes', 'feat/m11-expanded-world', 'feat/m12-hardware-controls', 'feat/m13-optimization-qa']
+    branches: ['main', 'dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles', 'feat/m10-game-modes', 'feat/m11-expanded-world', 'feat/m12-hardware-controls', 'feat/m13-optimization-qa']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   workflow_dispatch:
 permissions:
