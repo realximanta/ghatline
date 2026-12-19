@@ -13,6 +13,13 @@ var service_notice := ""
 var service_timer := 0.0
 var status_mechanical := Label.new()
 const SERVICE_SECONDS := 2.0
+var walker := preload("res://m8_walk.gd").new()
+var passengers := preload("res://m8_passengers.gd").new()
+var foot_camera := Camera3D.new()
+var walk_hud := Label.new()
+var walk_notice := ""
+var walk_notice_time := 0.0
+var walk_fuel_selected := false
 var weather := preload("res://weather.gd").new()
 var weather_sky := preload("res://weather_sky.gd").new()
 var precipitation := preload("res://precipitation.gd").new()
@@ -193,6 +200,60 @@ func _service_tick(dt: float, held: bool) -> void:
 			service_notice = "Serviced / Battery, wear and tyres"
 			service_timer = 3.0
 
+func _walk_blocked(point: Vector3) -> bool:
+	if Ford.depth_at(Alps.station(point),Alps.offset_at(point,Alps.station(point))) > 0.24:
+		return true
+	for vehicle in traffic.cars:
+		var location := traffic.world_position(vehicle)
+		if Vector2(point.x-location.x,point.z-location.z).length_squared() < 2.45*2.45:
+			return true
+	return false
+
+func _walk_view() -> void:
+	foot_camera.position = walker.eye_position()
+	foot_camera.rotation = Vector3(walker.pitch,walker.yaw,0.0)
+
+func _toggle_walk() -> void:
+	walk_fuel_selected = false
+	if walker.on_foot:
+		if walker.try_enter(sim,terrain.active,_walk_blocked):
+			kit.door_open = false
+			camera.make_current()
+			set_view()
+			if DisplayServer.get_name() != "headless":
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		var pads := Input.get_connected_joypads()
+		var parking := Input.is_key_pressed(action_keys[5]) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],JOY_BUTTON_RIGHT_STICK))
+		if walker.try_exit(sim,terrain.active,parking,_walk_blocked):
+			kit.door_open = true
+			_walk_view()
+			foot_camera.make_current()
+			if DisplayServer.get_name() != "headless":
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	walk_notice = walker.message
+	walk_notice_time = 3.0
+
+func _on_foot_at_pump() -> bool:
+	if not walker.on_foot or sim.running or kit.crank > 0.0 or absf(sim.speed) > 0.10:
+		return false
+	var station := Alps.station(walker.position)
+	var x := Alps.offset_at(walker.position,station)
+	var car_station := Alps.station(sim.position)
+	var car_x := Alps.offset_at(sim.position,car_station)
+	return minf(absf(station-380.0),absf(station-7600.0)) < 15.0 and x >= 8.0 and x <= 24.0 and car_x > 8.0 and car_x < 24.0 and minf(absf(car_station-380.0),absf(car_station-7600.0)) < 14.0 and walker.planar_dist_sq(walker.position,sim.position) <= 25.0
+
+func _interact_on_foot() -> void:
+	walk_fuel_selected = false
+	walk_notice = passengers.interact(true,walker.position,sim.position,sim.speed)
+	if walk_notice.is_empty():
+		if _on_foot_at_pump():
+			walk_fuel_selected = true
+			walk_notice = "Fuel pump / Keep holding F to refuel the parked car."
+		else:
+			walk_notice = "No nearby interaction. Look for a passenger or petrol stop."
+	walk_notice_time = 4.0
+
 func _ready() -> void:
 	kit.start_allowed = _mechanical_start
 	var world := WorldEnvironment.new()
@@ -239,6 +300,16 @@ func _ready() -> void:
 	status_mechanical.modulate = Color("fcefca")
 	terrain.load_at(0,1,true)
 	build_car()
+	foot_camera.fov = 68.0
+	add_child(foot_camera)
+	add_child(passengers)
+	passengers.attach_vehicle(body)
+	add_child(walk_hud)
+	walk_hud.position = Vector2(16,16)
+	walk_hud.add_theme_font_size_override("font_size",16)
+	walk_hud.add_theme_color_override("font_color",Color("fff4df"))
+	walk_hud.add_theme_constant_override("outline_size",7)
+	walk_hud.hide()
 	var panel := hud
 	add_child(panel)
 	panel.position = Vector2(14,14)
@@ -414,8 +485,15 @@ func start() -> void:
 	menu.hide()
 	hud.show()
 	driving = true
+	if walker.on_foot and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
+	if walker.on_foot and event is InputEventMouseMotion:
+		if driving:
+			walker.look(-event.relative.x*0.003,-event.relative.y*0.003)
+			_walk_view()
+		return
 	if event is InputEventJoypadButton and event.pressed:
 		var mapping := {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_A:KEY_I,JOY_BUTTON_B:KEY_K,JOY_BUTTON_X:KEY_C,JOY_BUTTON_Y:KEY_B,JOY_BUTTON_LEFT_SHOULDER:KEY_Q,JOY_BUTTON_RIGHT_SHOULDER:KEY_E,JOY_BUTTON_DPAD_LEFT:KEY_Z,JOY_BUTTON_DPAD_RIGHT:KEY_X,JOY_BUTTON_DPAD_UP:KEY_L,JOY_BUTTON_DPAD_DOWN:KEY_J,JOY_BUTTON_BACK:KEY_R}
 		if event.button_index in mapping and (driving or event.button_index==JOY_BUTTON_START):
@@ -433,7 +511,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if event.keycode==KEY_ESCAPE:
 				remap = -1
 				action_keys = defaults.duplicate()
-			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_P,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
 				action_keys[remap] = event.keycode
 				remap += 1
 			if remap==8 or remap==-1:
@@ -452,6 +530,9 @@ func handle(code: int) -> void:
 	if code == KEY_ESCAPE:
 		if driving:
 			driving = false
+			walk_fuel_selected = false
+			if walker.on_foot and DisplayServer.get_name() != "headless":
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			hud.hide()
 			kit.silence()
 			_pause_weather()
@@ -463,6 +544,13 @@ func handle(code: int) -> void:
 			start()
 		return
 	if not driving:
+		return
+	if code == KEY_P:
+		_toggle_walk()
+		return
+	if walker.on_foot:
+		if code == KEY_F:
+			_interact_on_foot()
 		return
 	kit.command(code,sim)
 	if code in [KEY_PAGEUP,KEY_PAGEDOWN]:
@@ -539,6 +627,17 @@ func _physics_process(dt: float) -> void:
 		hand = hand or Input.is_joy_button_pressed(pad,JOY_BUTTON_RIGHT_STICK)
 		if Input.is_joy_button_pressed(pad,JOY_BUTTON_LEFT_STICK):
 			clutch = 1
+	if walker.on_foot:
+		drive = 0.0
+		brake = 1.0
+		steer = 0.0
+		hand = true
+		var movement := Vector2(float(Input.is_key_pressed(action_keys[3]) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(action_keys[2]) or Input.is_key_pressed(KEY_LEFT)),
+			float(Input.is_key_pressed(action_keys[0]) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_DOWN)))
+		walker.step(dt,movement,sim,terrain.active,_walk_blocked)
+		_walk_view()
+	passengers.step(dt,walker.position if walker.on_foot else sim.position)
+	walk_notice_time = maxf(0.0,walk_notice_time-dt)
 	braking = brake
 	weather.tick(dt)
 	_sky_elapsed += dt
@@ -564,25 +663,39 @@ func _physics_process(dt: float) -> void:
 		kit.crank = 0
 		sim.running = false
 	var previous_pos := sim.position
-	sim.step(dt,drive,brake,steer,clutch,kit.crank>0,hand)
-	sim.speed = move_toward(sim.speed,0.0,ford.drag_mps2*dt)
+	if walker.on_foot:
+		# The latched parking brake holds the exact car position while the
+		# original engine, weather and electrical systems continue to tick.
+		sim.speed = 0.0
+		sim.lateral = 0.0
+		sim.yaw_rate = 0.0
+		sim.throttle = 0.0
+		if sim.running:
+			sim.powertrain(dt,0.0,1.0,false)
+	else:
+		sim.step(dt,drive,brake,steer,clutch,kit.crank>0,hand)
+		sim.speed = move_toward(sim.speed,0.0,ford.drag_mps2*dt)
 	if absf(sim.speed)>0.2:
 		kit.door_open = false
 	door.rotation.y = move_toward(door.rotation.y,1.1 if kit.door_open else 0.0,dt*2.6)
 	glass.position.y = move_toward(glass.position.y,0.59 if kit.glass_down else 1.13,dt*0.5)
 	var s := Alps.station(sim.position)
-	terrain.constrain(sim,s)
-	if terrain.collision_wheel >= 0:
+	if not walker.on_foot:
+		terrain.constrain(sim,s)
+	if not walker.on_foot and terrain.collision_wheel >= 0:
 		tyres.impact(terrain.collision_wheel,terrain.collision_speed)
 	_weather_exposure = Alps.weather_exposure(s,Alps.offset_at(sim.position,s))
 	weather_audio.update_weather(dt,weather.rain*_weather_exposure,weather.snow*_weather_exposure,
 		weather.fog,weather.wind*lerpf(0.14,1.0,_weather_exposure))
 	_step_roads(dt, previous_pos, Alps.station(sim.position))
-	nav.update(sim,dt,Input.is_key_pressed(KEY_F))
-	_service_tick(dt,Input.is_key_pressed(KEY_Y))
+	var fill := Input.is_key_pressed(KEY_F)
+	if walker.on_foot and (not fill or not _on_foot_at_pump()):
+		walk_fuel_selected = false
+	nav.update(sim,dt,fill and (not walker.on_foot or walk_fuel_selected))
+	_service_tick(dt,not walker.on_foot and Input.is_key_pressed(KEY_Y))
 	terrain.load_at(s,nav.direction)
 	sim.log_tick()
-	kit.update(dt,sim,brake,Input.is_key_pressed(KEY_G))
+	kit.update(dt,sim,brake,not walker.on_foot and Input.is_key_pressed(KEY_G))
 	for lamp in brake_lamps:
 		lamp.albedo_color = Color(2.8,0.16,0.06) if brake>0 else Color("a32317")
 
@@ -601,8 +714,16 @@ func _physics_process(dt: float) -> void:
 
 func _process(delta: float) -> void:
 	if driving and remap < 0:
-		precipitation.update_weather(delta,camera,weather.rain*_weather_exposure,weather.snow*_weather_exposure)
-	status_mechanical.visible = driving and remap < 0 and nav.mode != 1 and not capture
+		precipitation.update_weather(delta,foot_camera if walker.on_foot else camera,weather.rain*_weather_exposure,weather.snow*_weather_exposure)
+	walk_hud.visible = driving and walker.on_foot
+	if walk_hud.visible:
+		var offer := passengers.prompt(true,walker.position,sim.position,sim.speed)
+		walk_hud.text = "ON FOOT  |  WASD / arrows  •  P enter  •  F interact"
+		if not offer.is_empty():
+			walk_hud.text += "\n" + offer
+		if walk_notice_time > 0.0 and not walk_notice.is_empty():
+			walk_hud.text += "\n" + walk_notice
+	status_mechanical.visible = driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
 	if status_mechanical.visible:
 		var other := "  |  Ford %.2f m" % ford.water_depth if ford.water_depth > 0.02 else ""
 		status_mechanical.text = "Coolant %.0f°C  •  Battery %.0f%%  •  %s%s" % [mechanical.coolant_c,mechanical.battery_soc*100.0,tyres.summary(),other]
@@ -612,18 +733,18 @@ func _process(delta: float) -> void:
 			status_mechanical.text += "\n" + service_notice
 		elif nav.near_pump and not sim.running:
 			status_mechanical.text += "\nHold Y to service  •  Hold F to refuel"
-	road_hud.visible = driving and remap < 0 and nav.mode != 1
+	road_hud.visible = driving and not walker.on_foot and remap < 0 and nav.mode != 1
 	if road_hud.visible:
 		# Reserve the upper-left for instruments in cockpit; otherwise leave the
 		# existing driving telemetry at the top and show rules below the road.
 		var uv := get_viewport().get_visible_rect().size
 		road_hud.position = Vector2(14, 14 if cockpit else maxf(14.0, uv.y - maxf(76.0,road_hud.size.y + 12.0)))
-	nav.visible = driving and remap<0
+	nav.visible = driving and not walker.on_foot and remap<0
 	if nav.visible:
 		nav.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
 		nav.queue_redraw()
-	cluster.visible = cockpit and driving and remap<0 and nav.mode!=1
-	hud.visible = driving and not cluster.visible and (nav.mode!=1 or remap>=0)
+	cluster.visible = cockpit and driving and not walker.on_foot and remap<0 and nav.mode!=1
+	hud.visible = driving and not walker.on_foot and not cluster.visible and (nav.mode!=1 or remap>=0)
 	if cluster.visible:
 		cluster.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
 		if DisplayServer.get_name()!="headless":
@@ -636,6 +757,11 @@ func _process(delta: float) -> void:
 	var mode := "Auto clutch" if sim.assist else "Manual"
 	var status := "%04d rpm" % sim.rpm if sim.running else "I  START ENGINE"
 	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",kit.odometer,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+	var passenger_status := passengers.status()
+	if not passenger_status.is_empty():
+		info.text += "\n" + passenger_status
+	if walk_notice_time > 0.0 and not walker.on_foot and not walk_notice.is_empty():
+		info.text += "\n" + walk_notice
 	if absf(sim.speed)<1 and not capture:
 		info.text += "\n%s gas   %s brake   %s/%s steer   %s/%s shift   B reverse   C view\nM clutch mode   %s clutch   %s handbrake   F2 bind   R reset" % [OS.get_keycode_string(action_keys[0]),OS.get_keycode_string(action_keys[1]),OS.get_keycode_string(action_keys[2]),OS.get_keycode_string(action_keys[3]),OS.get_keycode_string(action_keys[6]),OS.get_keycode_string(action_keys[7]),OS.get_keycode_string(action_keys[4]),OS.get_keycode_string(action_keys[5])]
 	if capture and Engine.get_process_frames() in [8,16,36,44,52,60,68,76,84,92]:
