@@ -13,6 +13,14 @@ var service_notice := ""
 var service_timer := 0.0
 var status_mechanical := Label.new()
 const SERVICE_SECONDS := 2.0
+const Fleet = preload("res://m9_vehicles.gd")
+const Coach = preload("res://m9_vehicle_visuals.gd")
+const Tones = preload("res://m9_engine_tones.gd")
+var vehicle_profile := Fleet.profile("kaveri")
+var vehicle_states := {}
+var stock_motor: AudioStream
+var original_mounts := {}
+var selected_vehicle := "kaveri"
 var walker := preload("res://m8_walk.gd").new()
 var passengers := preload("res://m8_passengers.gd").new()
 var foot_camera := Camera3D.new()
@@ -120,7 +128,7 @@ func build_car() -> void:
 			tyre.height = 0.19
 			tyre.top_radius = 0.3
 			tyre.bottom_radius = 0.3
-			shape(body,tyre,"191d20",Vector3(side*0.77,0.32,z),Vector3.ONE)
+			shape(body,tyre,"191d20",Vector3(side*0.73,0.32,z),Vector3.ONE)
 			var index := (0 if z < 0 else 2) + (1 if side > 0 else 0)
 			wheels[index] = body.get_child(-1)
 			wheels[index].rotation.z = PI/2
@@ -170,13 +178,94 @@ func build_car() -> void:
 	camera.far = 420
 	set_view()
 
+func _vehicle_note(value: String) -> void:
+	service_notice = value
+	service_timer = 4.0
+
+func _configure_vehicle_systems(profile: Dictionary) -> void:
+	mechanical.battery_capacity_ah = profile.battery_ah
+	mechanical.redline_rpm = profile.redline
+	tyres.cold_pressure_kpa = profile.tyre_kpa
+	tyres.impact_factor = profile.damage_factor
+	ford.vehicle_mass = profile.mass
+	ford.intake_height = profile.intake_m
+	nav.tank_capacity = profile.fuel_l
+
+func _apply_vehicle_identity(id: String) -> void:
+	var reference := Fleet.profile("kaveri")
+	var sx := float(vehicle_profile.width) / float(reference.width)
+	var sy := float(vehicle_profile.body_height) / float(reference.body_height)
+	var sz := float(vehicle_profile.wheelbase) / float(reference.wheelbase)
+	body.scale = Vector3(sx,sy,sz)
+	for i in 4:
+		var mount: Node3D = wheels[i]
+		mount.position = original_mounts[i]
+		if id != "kaveri":
+			mount.position.x = signf(float(original_mounts[i].x))*float(vehicle_profile.track)*0.5/sx
+		mount.scale = Vector3.ONE * float(vehicle_profile.radius) / float(reference.radius) / sy
+	Coach.apply(body,id)
+	kit.motor.stop()
+	kit.motor.stream = Tones.for_profile(id,stock_motor)
+	menu.vehicle_caption.text = "%s    /    Val Sera    /    13.2 km    /    Keep right" % vehicle_profile.display_name
+	menu.vehicle_select.select(Fleet.IDS.find(id))
+	set_view()
+
+func select_vehicle(id: String) -> bool:
+	if id not in Fleet.IDS:
+		return false
+	if id == selected_vehicle:
+		return true
+	if driving or walker.on_foot or passengers.seated_count() > 0 or sim.running or kit.crank > 0.0 or absf(sim.speed) > 0.15 or absf(sim.lateral) > 0.15 or absf(sim.yaw_rate) > 0.10 or ford.water_depth > 0.02 or ford.flooded:
+		menu.vehicle_select.select(Fleet.IDS.find(selected_vehicle))
+		menu.vehicle_caption.text = "Stop, switch off the engine and leave any passenger before swapping."
+		return false
+	if sim.record:
+		sim.toggle_log()
+	vehicle_states[selected_vehicle] = [mechanical,tyres,ford,nav.fuel,sim.four_wheel]
+	var new_profile := Fleet.profile(id)
+	var next := Motion.new()
+	if not next.configure_vehicle(id):
+		return false
+	next.position = sim.position
+	next.yaw = sim.yaw
+	next.running = false
+	next.engine = 0.0
+	next.assist = sim.assist
+	if not next.assist:
+		next.gear = 0
+	var previous: Array = vehicle_states.get(id,[])
+	if previous.is_empty():
+		mechanical = preload("res://m7_powertrain.gd").new()
+		tyres = preload("res://m7_tyres.gd").new()
+		ford = Ford.new()
+		nav.fuel = float(new_profile.fuel_l)*0.60
+	else:
+		mechanical = previous[0]
+		tyres = previous[1]
+		ford = previous[2]
+		nav.fuel = previous[3]
+		if bool(previous[4]):
+			next.set_four_wheel(true)
+	sim = next
+	cluster.sim = sim
+	selected_vehicle = id
+	vehicle_profile = new_profile
+	_configure_vehicle_systems(vehicle_profile)
+	if previous.is_empty():
+		tyres.repair()
+	service_progress = 0.0
+	kit.door_open = false
+	_apply_vehicle_identity(id)
+	body.reset_physics_interpolation()
+	return true
+
 func set_view() -> void:
 	camera.position = Vector3(0.34,1.21+kit.seat,-1.51) if cockpit else (Vector3(0,1.08,-2.3) if bonnet else Vector3(0,3.1,6.3))
 	camera.rotation = Vector3(-0.06 if cockpit or bonnet else -0.23,0,0)
 	camera.fov = 68 if cockpit else 56
 
 func _mechanical_start() -> bool:
-	if ford.flooded or Ford.depth_at(Alps.station(sim.position),Alps.offset_at(sim.position,Alps.station(sim.position))) >= Ford.INTAKE_HEIGHT:
+	if ford.flooded or Ford.depth_at(Alps.station(sim.position),Alps.offset_at(sim.position,Alps.station(sim.position))) >= ford.intake_height:
 		service_notice = "Water in intake / Leave ford or recover"
 		service_timer = 3.0
 		return false
@@ -329,6 +418,14 @@ func _ready() -> void:
 	nav.scene = self
 	add_child(nav)
 	add_child(menu)
+	for i in 4:
+		original_mounts[i] = wheels[i].position
+	stock_motor = kit.motor.stream
+	_configure_vehicle_systems(vehicle_profile)
+	menu.vehicle_select.item_selected.connect(func(index: int):
+		if index >= 0 and index < Fleet.IDS.size():
+			select_vehicle(Fleet.IDS[index])
+	)
 	if not smoke and not capture:
 		sim.running = false
 		sim.engine = 0
@@ -511,7 +608,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if event.keycode==KEY_ESCAPE:
 				remap = -1
 				action_keys = defaults.duplicate()
-			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_P,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]):
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_P,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_7]):
 				action_keys[remap] = event.keycode
 				remap += 1
 			if remap==8 or remap==-1:
@@ -562,7 +659,15 @@ func handle(code: int) -> void:
 			remap = 0
 			_pause_weather()
 		KEY_M: sim.assist = not sim.assist
+		KEY_7:
+			if sim.set_four_wheel(not sim.four_wheel):
+				_vehicle_note("Satpura 4H / four-wheel drive" if sim.four_wheel else "Satpura 2H / rear-wheel drive")
+			else:
+				_vehicle_note("4WD mode is only selectable on a stopped Satpura")
 		KEY_T:
+			if vehicle_profile.drive != "FWD":
+				_vehicle_note("The FWD assist is unavailable on Satpura; stop and use 7 to select 4H")
+				return
 			ford.traction_assist = not ford.traction_assist
 			service_notice = "FWD loose-ground assist " + ("ON" if ford.traction_assist else "OFF")
 			service_timer = 3.0
@@ -584,9 +689,13 @@ func handle(code: int) -> void:
 func reset() -> void:
 	var s := Alps.station(sim.position)
 	var assisted := sim.assist
+	var drive_mode := sim.four_wheel
 	if sim.record:
 		sim.toggle_log()
 	sim = Motion.new()
+	sim.configure_vehicle(selected_vehicle)
+	if drive_mode:
+		sim.set_four_wheel(true)
 	cluster.sim = sim
 	kit.crank = 0
 	kit.signal_dir = 0
@@ -658,7 +767,8 @@ func _physics_process(dt: float) -> void:
 	for i in 4:
 		sim.m7_tyre_factors[i] = tyres.grip_modifier(i)
 	sim.grip *= ford.grip_multiplier
-	drive = ford.assisted_throttle(drive,sim.surface in ["Gravel","Grass"],sim.speed,maxf(absf(sim.slip[0]),absf(sim.slip[1])))
+	if vehicle_profile.drive == "FWD":
+		drive = ford.assisted_throttle(drive,sim.surface in ["Gravel","Grass"],sim.speed,maxf(absf(sim.slip[0]),absf(sim.slip[1])))
 	if nav.fuel<=0:
 		kit.crank = 0
 		sim.running = false
@@ -705,7 +815,7 @@ func _physics_process(dt: float) -> void:
 	body.position.y = Alps.altitude(s)+sim.heave-(sim.pitch+sim.grade)*1.2
 	for i in 4:
 		var tire: Node3D = wheels[i]
-		tire.position.y = 0.32+sim.compression[i]
+		tire.position.y = (0.32 + float(vehicle_profile.radius) - 0.30 + sim.compression[i])/body.scale.y
 		wheel_angles[i] = wrapf(wheel_angles[i]-sim.omega[i]*dt,-PI,PI)
 		tire.basis = Basis(Vector3.UP,sim.steer[i])*Basis(Vector3.RIGHT,wheel_angles[i])*Basis(Vector3.FORWARD,-PI/2)
 	if smoke and ticks == 180:
@@ -756,6 +866,8 @@ func _process(delta: float) -> void:
 	var gear_name := ["R","N","1","2","3","4","5"][sim.gear+1] as String
 	var mode := "Auto clutch" if sim.assist else "Manual"
 	var status := "%04d rpm" % sim.rpm if sim.running else "I  START ENGINE"
+	if selected_vehicle == "satpura":
+		status += "  /  4H" if sim.four_wheel else "  /  2H"
 	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",kit.odometer,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
 	var passenger_status := passengers.status()
 	if not passenger_status.is_empty():

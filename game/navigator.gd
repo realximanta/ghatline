@@ -3,6 +3,7 @@ const A = preload("res://alps.gd")
 var mode := 0
 var scene
 var fuel := 21.0
+var tank_capacity := 35.0
 var direction := 1
 var points := PackedVector2Array()
 var branch := PackedVector2Array()
@@ -40,7 +41,7 @@ func update(sim,dt: float,fill: bool) -> void:
 		if fuel<=0:
 			sim.running = false
 	elif near_pump and absf(sim.speed)<0.1 and fill:
-		fuel = minf(35,fuel+dt*3)
+		fuel = minf(tank_capacity,fuel+dt*3)
 	var best := A.LENGTH
 	for i in A.POI.size():
 		var gap := fposmod((A.POI[i]-station)*direction,A.LENGTH)

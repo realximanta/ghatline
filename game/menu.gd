@@ -11,6 +11,8 @@ var time_of_day := OptionButton.new()
 var day_length := OptionButton.new()
 var weather_effects := CheckButton.new()
 var launch := Button.new()
+var vehicle_select := OptionButton.new()
+var vehicle_caption: Label
 var resolutions := [Vector2i(854,480),Vector2i(960,540),Vector2i(1280,720)]
 
 func _ready() -> void:
@@ -26,7 +28,7 @@ func _ready() -> void:
 	add_child(box)
 	line(box,"01    /    VAL SERA       +       M6",13,"b9e89a")
 	line(box,"GHATLINE",32,"fff6e5")
-	line(box,"Kaveri  1.0    /    Val Sera    /    13.2 km    /    Keep right",14,"cfdbd5")
+	vehicle_caption = line(box,"Kaveri    /    Val Sera    /    13.2 km    /    Keep right",14,"cfdbd5")
 	var options := HBoxContainer.new()
 	box.add_child(options)
 	options.add_theme_constant_override("separation",16)
@@ -34,6 +36,7 @@ func _ready() -> void:
 	var traffic_column := VBoxContainer.new()
 	options.add_child(display_column)
 	options.add_child(traffic_column)
+	_choice(options,"VEHICLE",vehicle_select,["Kaveri · hatchback","Nilgiri · crossover","Satpura · off-road SUV","Konkan · touring hatchback"])
 	line(display_column,"RESOLUTION",12,"b9e89a")
 	line(traffic_column,"TRAFFIC DENSITY",12,"b9e89a")
 	var select := OptionButton.new()
@@ -77,7 +80,7 @@ func _ready() -> void:
 	leave.pressed.connect(func(): get_tree().quit())
 	box.add_child(leave)
 	# Explicit Tab / Shift+Tab order survives resolution and fullscreen changes.
-	var order: Array[Control] = [launch,select,traffic_density,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,leave]
+	var order: Array[Control] = [launch,select,traffic_density,vehicle_select,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,leave]
 	for i in order.size():
 		order[i].focus_next = order[i].get_path_to(order[(i+1)%order.size()])
 		order[i].focus_previous = order[i].get_path_to(order[posmod(i-1,order.size())])
@@ -96,9 +99,10 @@ func resize(i: int) -> void:
 	if get_window().mode == Window.MODE_WINDOWED:
 		get_window().size = resolutions[i]
 
-func line(box: Control, value: String, size: int, tint: String) -> void:
+func line(box: Control, value: String, size: int, tint: String) -> Label:
 	var label := Label.new()
 	label.text = value
 	label.add_theme_font_size_override("font_size",size)
 	label.modulate = Color(tint)
 	box.add_child(label)
+	return label

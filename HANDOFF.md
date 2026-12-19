@@ -1,7 +1,7 @@
-# GHATLINE M8 — walking, passengers and fuel stops
+# GHATLINE M9 — vehicle collection
 
-- Base: the M7 mechanical systems candidate, stacked on owner-approved M6.1. Active branch `feat/m8-character-npcs`. M7 and M8 are separate review commits and both remain unmerged.
-- Stop, hold H and press P to step outside. Walk with WASD/arrows and mouse. Press P back at the driver's door. The same car retains M7 mechanical condition and fuel, its parking brake holds it stationary, and the car's engine/electrics can continue to run. The pause menu still pauses the world. Existing menu and driving controls were not redesigned.
-- Two offline passenger routes: Larch village to Larch petrol and Bell village to Pine petrol. Stop safely, exit, and press F with the passenger and vehicle nearby. The rider is visible in the car and stays until local drop-off. Inside the actual petrol forecourt, hold F outside a stopped, engine-off car to refuel; release F to stop.
-- Godot 4.8 locally verified 36 walking, 39 passenger and 32 integrated checks. The integrated test checks cameras, access blocks, mechanical state, pause, passenger pickup and drop-off, and refuelling. See `docs/testing/M8.md`. Hosted Windows startup and physical playtest are separate gates.
-- No M9 work yet. No merge, tag or publication without approval. The user deferred the menu redesign. All six workers in the M7/M8 batch used GPT-6.2 Astra Ultra, three per milestone.
+- Active branch `feat/m9-vehicles`, stacked on M8 commit `94f939c`. No merge or release.
+- Existing Kaveri plus Nilgiri crossover, Satpura off-road SUV and Konkan touring hatchback. Original visual silhouettes and RPM-driven sound loops. The M9.1 detailed visual pass remains separate.
+- Park and switch off before using the vehicle selector in the existing menu; no switching while walking, moving, cranking, flooded, or carrying a rider. Each vehicle holds its own fuel, tyres, wear and battery for the session. Satpura uses 2H/rear drive by default; stop and press 7 for 4H. No menu redesign.
+- Local verified: original M2 physics stdout unchanged vs M8, existing M5–M8 scene checks passed, 55 comparative dynamics checks and 44 identity checks. See `docs/testing/M9.md` for integrated verification and the PC playtest.
+- Owner authorizes M9.1 only after M9 checks pass, with six GPT-6.2 Astra Ultra workers. After M9.1, wait for the owner's physical playtest and explicit approval; no merge or release without approval.

@@ -10,6 +10,8 @@ const FORD_HALF_WIDTH := 4.5
 const INTAKE_HEIGHT := 0.49
 const DRY_SECONDS := 18.0
 
+var vehicle_mass := Car.MASS
+var intake_height := INTAKE_HEIGHT
 var water_depth := 0.0
 var drag_mps2 := 0.0 # Magnitude. Move signed speed TOWARD zero, never subtract blindly.
 var grip_multiplier := 1.0 # Apply once to current surface grip, not the preceding tick.
@@ -45,7 +47,7 @@ func step(dt: float, depth: float, signed_speed_mps: float, running: bool) -> vo
 	# Quadratic water drag using increasing submerged frontal area; the cap
 	# avoids enormous impulses if a test vehicle enters the ford at road speed.
 	var area := water_depth * 1.4
-	drag_mps2 = minf(6.0, 0.5 * 1000.0 * 0.72 * area * speed * speed / Car.MASS)
+	drag_mps2 = minf(6.0, 0.5 * 1000.0 * 0.72 * area * speed * speed / vehicle_mass)
 	# Approximate lost tyre loading/bed grip; this does not simulate body flotation.
 	grip_multiplier = lerpf(1.0, 0.48, smoothstep(0.0, 0.8, water_depth))
 	if flooded:
@@ -61,7 +63,7 @@ func step(dt: float, depth: float, signed_speed_mps: float, running: bool) -> vo
 	# A small bow wave rises with speed only when actually in water. Engine
 	# ingestion accumulates with height above intake, not a timer at a waypoint.
 	var wave := minf(speed * 0.012, 0.14) * smoothstep(0.0, 0.25, water_depth)
-	var head := water_depth + wave - INTAKE_HEIGHT
+	var head := water_depth + wave - intake_height
 	if running and head > 0.0:
 		flood_exposure = minf(1.0, flood_exposure + head * dt * 2.5)
 	else:

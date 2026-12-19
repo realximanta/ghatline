@@ -7,6 +7,8 @@ const COLD_KPA := 220.0  # Gauge pressure at the reference temperature of 20 C.
 const ATM_KPA := 101.325
 const TREAD_LIFE_M := 35000000.0
 const PUNCTURE_LEAK_KPA_S := 5.5
+var cold_pressure_kpa := COLD_KPA
+var impact_factor := 1.0
 var pressure_kpa: Array[float] = [COLD_KPA, COLD_KPA, COLD_KPA, COLD_KPA]
 var wear: Array[float] = [0.0, 0.0, 0.0, 0.0] # Fraction of usable tread consumed.
 var punctured: Array[bool] = [false, false, false, false]
@@ -36,10 +38,10 @@ func tick(dt: float, speed_mps: float, surface: String, slips: Array, ambient_c:
 		var relaxation := 90.0 if target_c > temperature_c[i] else 180.0
 		temperature_c[i] = lerpf(temperature_c[i], target_c, 1.0 - exp(-dt / relaxation))
 		if punctured[i]:
-			_air[i] = move_toward(_air[i], 0.0, PUNCTURE_LEAK_KPA_S * dt / COLD_KPA)
+			_air[i] = move_toward(_air[i], 0.0, PUNCTURE_LEAK_KPA_S * dt / cold_pressure_kpa)
 		# Temperature compensation uses absolute pressure and Kelvin; a flat tyre
 		# stays flat. This is a quasi-static approximation, not a gas-flow solver.
-		var full_kpa := (COLD_KPA + ATM_KPA) * (temperature_c[i] + 273.15) / 293.15 - ATM_KPA
+		var full_kpa := (cold_pressure_kpa + ATM_KPA) * (temperature_c[i] + 273.15) / 293.15 - ATM_KPA
 		pressure_kpa[i] = maxf(0.0, _air[i] * full_kpa)
 		var abuse := 1.0 + 7.0 * slip * slip + 7.0 * (1.0 - _air[i])
 		wear[i] = minf(1.0, wear[i] + distance * abrasion * abuse / TREAD_LIFE_M)
@@ -56,7 +58,7 @@ func puncture(wheel_index: int) -> bool:
 func impact(wheel_index: int, normal_speed_mps: float) -> bool:
 	if wheel_index < 0 or wheel_index >= 4 or not is_finite(normal_speed_mps) or normal_speed_mps <= 3.0:
 		return false
-	var severity := minf(1.0, (normal_speed_mps - 3.0) / 17.0)
+	var severity := minf(1.0, (normal_speed_mps - 3.0) / 17.0 * impact_factor)
 	body_damage = minf(1.0, body_damage + 0.55 * severity)
 	suspension_damage[wheel_index] = minf(1.0, suspension_damage[wheel_index] + 0.75 * severity)
 	if normal_speed_mps >= 12.0 - 3.0 * wear[wheel_index]:
@@ -81,7 +83,7 @@ func power_modifier() -> float:
 ## Service replaces damaged tyres and repairs the running gear. Recovery must not call this.
 func repair() -> void:
 	body_damage = 0.0
-	pressure_kpa.fill(COLD_KPA)
+	pressure_kpa.fill(cold_pressure_kpa)
 	wear.fill(0.0)
 	punctured.fill(false)
 	temperature_c.fill(20.0)
