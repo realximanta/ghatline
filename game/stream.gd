@@ -86,7 +86,12 @@ func _exit_tree() -> void:
 	for pair in pending.values():
 		WorkerThreadPool.wait_for_task_completion(pair[0])
 
+var collision_wheel := -1
+var collision_speed := 0.0
+
 func constrain(car,s: float) -> void:
+	collision_wheel = -1
+	collision_speed = 0.0
 	var x := A.offset_at(car.position,s)
 	var min_x := -29.0
 	var max_x := 29.0+A.spur(s)
@@ -106,6 +111,13 @@ func constrain(car,s: float) -> void:
 			diff.y = 0
 			var radius: float = item[1]+1.0
 			if diff.length_squared()<radius*radius:
-				car.position += diff.normalized()*(radius-diff.length())
+				var normal: Vector3 = diff.normalized()
+				var velocity := Vector3(-float(car.lateral),0.0,-float(car.speed)).rotated(Vector3.UP,float(car.yaw))
+				var approach := maxf(0.0,-velocity.dot(normal))
+				if approach > collision_speed:
+					collision_speed = approach
+					var local_normal := normal.rotated(Vector3.UP,-float(car.yaw))
+					collision_wheel = (0 if local_normal.z > 0.0 else 2) + (0 if local_normal.x > 0.0 else 1)
+				car.position += normal*(radius-diff.length())
 				car.speed *= -0.12
 				car.lateral = 0

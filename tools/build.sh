@@ -45,7 +45,7 @@ for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
 done
 cp tools/PLAY.txt ASSETS.md out/
 {
-  printf 'GHATLINE M6.1 • Windows x64 playtest candidate (not a release)\n'
+  printf 'GHATLINE M7 • Windows x64 playtest candidate (not a release)\n'
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
   printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'
@@ -76,6 +76,11 @@ grep -Fxq GHATLINE_M61_GEOMETRY_PASS m61-geometry.log
 timeout 90 godot --headless --path game --script ../tools/m61_capture.gd -- --validate-scenes-only 2>&1 | tee m61-scenes.log
 grep -Fxq 'GHATLINE_M61_SHOTS_VALID 4' m61-scenes.log
 if grep -Eq '^(SCRIPT ERROR|ERROR):' m61-{geometry,scenes}.log; then exit 1; fi
+for suite in m7_powertrain_test m7_tyres_test m7_offroad_test m7_scene; do
+  timeout 90 godot --headless --path game --script "../tools/$suite.gd" 2>&1 | tee "$suite.log"
+  if grep -Eq '^(SCRIPT ERROR|ERROR):' "$suite.log"; then exit 1; fi
+done
+grep -Fxq GHATLINE_M7_SCENE_PASS m7_scene.log
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'

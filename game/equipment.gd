@@ -110,6 +110,8 @@ func refresh(index: int) -> void:
 	camera.global_transform = global_transform * Transform3D(Basis(Vector3.UP,PI+side*0.23),Vector3(side*1.01,1.24,1.02 if side==0 else -1.42))
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
+var start_allowed := Callable()
+
 func command(key: int, sim) -> void:
 	match key:
 		KEY_O:
@@ -120,7 +122,7 @@ func command(key: int, sim) -> void:
 			sim.running = false
 			crank = 0
 		KEY_I:
-			if not sim.running:
+			if not sim.running and crank <= 0.0 and (not start_allowed.is_valid() or start_allowed.call()):
 				crank = 0.85
 		KEY_L: lights = (lights+1)%3
 		KEY_Z: signal_dir = 0 if signal_dir==-1 else -1
