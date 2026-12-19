@@ -17,3 +17,6 @@ The Nilgiri, Satpura and Konkan trim geometry and their PCM engine loops are ori
 
 ## M9.1 vehicle visuals
 Four fictional vehicles gain original curved shell geometry, tyre profiles and rims, right-hand-drive interiors, gauges, glazing and shaped lamp lenses. The authoritative sources are `game/m91_hatch_shells.gd`, `game/m91_suv_shells.gd`, `game/m91_cockpit.gd`, `game/m91_wheel_mesh.gd`, and `game/m91_vehicle_finish.gd`. Godot regenerates these from authored geometry and material parameters at runtime and reuses cached meshes and finishes for subsequent selections. No external meshes, textures, logos, game assets, samples or shader dependencies were added. Visual references informed art direction only. These original assets ship on the repository's terms; keep upstream engine/component notices in packages.
+
+## M11 regional scenery
+Lago Bruma and Col Vetro geometry, regional profiles, foliage, water, lookouts and shelters are original and generated at runtime from `game/m11_regions.gd`, `game/m11_scenery.gd`, `game/m11_facilities.gd` and the existing streamed cell recipes. No maps, textures or external models copied. The materials inherited from M6.1 remain unchanged and carry the same attribution.

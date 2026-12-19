@@ -92,6 +92,9 @@ var _free_fines := true
 var garage_save_clock := 0.0
 var _free_garage := {}
 var _free_odometer := 0.0
+const REGION_IDS := ["val_sera","lago_bruma","col_vetro"]
+var _region_owned := "val_sera"
+var _val_traffic := 1
 var remap := -1
 var ticks := 0
 var menu := preload("res://menu.gd").new()
@@ -296,7 +299,7 @@ func _apply_vehicle_identity(id: String) -> void:
 	_replace_m91_coachwork(id)
 	kit.motor.stop()
 	kit.motor.stream = Tones.for_profile(id,stock_motor)
-	menu.vehicle_caption.text = "%s    /    Val Sera    /    13.2 km    /    Keep right" % vehicle_profile.display_name
+	menu.vehicle_caption.text = "%s    /    %s    /    Keep right" % [vehicle_profile.display_name,Alps.region_title()]
 	menu.vehicle_select.select(Fleet.IDS.find(id))
 	set_view()
 
@@ -358,7 +361,7 @@ func set_view() -> void:
 	camera.fov = 68 if cockpit else 56
 
 func _mechanical_start() -> bool:
-	if ford.flooded or Ford.depth_at(Alps.station(sim.position),Alps.offset_at(sim.position,Alps.station(sim.position))) >= ford.intake_height:
+	if ford.flooded or _ford_depth_at(sim.position) >= ford.intake_height:
 		service_notice = "Water in intake / Leave ford or recover"
 		service_timer = 3.0
 		return false
@@ -386,8 +389,14 @@ func _service_tick(dt: float, held: bool) -> void:
 			service_notice = "Serviced / Battery, wear and tyres"
 			service_timer = 3.0
 
+func _ford_depth_at(point: Vector3) -> float:
+	if _is_expansion():
+		return 0.0
+	var station := Alps.station(point)
+	return Ford.depth_at(station,Alps.offset_at(point,station))
+
 func _walk_blocked(point: Vector3) -> bool:
-	if Ford.depth_at(Alps.station(point),Alps.offset_at(point,Alps.station(point))) > 0.24:
+	if _ford_depth_at(point) > 0.24:
 		return true
 	for vehicle in traffic.cars:
 		var location := traffic.world_position(vehicle)
@@ -420,18 +429,49 @@ func _toggle_walk() -> void:
 	walk_notice = walker.message
 	walk_notice_time = 3.0
 
+func _is_expansion() -> bool:
+	return Alps.region_id != "val_sera"
+
+func select_region(id: String) -> bool:
+	if id == Alps.region_id:
+		return true
+	if id != "val_sera" and mode_id != "free_roam":
+		menu.region_select.select(REGION_IDS.find(Alps.region_id))
+		menu.mode_hint.show()
+		menu.mode_hint.text = "Select Free Roam to explore another region; courses use Val Sera."
+		return false
+	if id not in REGION_IDS or driving or walker.on_foot or passengers.seated_count() > 0 or sim.running or kit.crank > 0.0 or absf(sim.speed) > 0.15 or ford.flooded:
+		menu.region_select.select(REGION_IDS.find(Alps.region_id))
+		menu.vehicle_caption.text = "Park with the engine off and no rider before changing region."
+		return false
+	if not _is_expansion():
+		_val_traffic = traffic.density
+	# A worker samples global route geometry. Finish its old snapshot before
+	# changing the route, then load a fresh skirt before exposing the camera.
+	terrain.reset_region()
+	if not Alps.set_region(id):
+		return false
+	_region_owned = id
+	road_signs.visible = not _is_expansion()
+	passengers.visible = not _is_expansion()
+	menu.traffic_density.disabled = _is_expansion()
+	menu.enforcement_switch.disabled = _is_expansion() or mode_id in ["career","driving_school"]
+	place(0.0)
+	set_traffic_density(0 if _is_expansion() else _val_traffic)
+	nav.refresh_region()
+	nav.queue_redraw()
+	menu.region_select.select(REGION_IDS.find(id))
+	menu.vehicle_caption.text = "%s    /    %s    /    Keep right" % [vehicle_profile.display_name,Alps.region_title()]
+	return true
+
 func _on_foot_at_pump() -> bool:
 	if not walker.on_foot or sim.running or kit.crank > 0.0 or absf(sim.speed) > 0.10:
 		return false
-	var station := Alps.station(walker.position)
-	var x := Alps.offset_at(walker.position,station)
-	var car_station := Alps.station(sim.position)
-	var car_x := Alps.offset_at(sim.position,car_station)
-	return minf(absf(station-380.0),absf(station-7600.0)) < 15.0 and x >= 8.0 and x <= 24.0 and car_x > 8.0 and car_x < 24.0 and minf(absf(car_station-380.0),absf(car_station-7600.0)) < 14.0 and walker.planar_dist_sq(walker.position,sim.position) <= 25.0
+	return nav.on_foot_pump(walker.position,sim.position)
 
 func _interact_on_foot() -> void:
 	walk_fuel_selected = false
-	walk_notice = passengers.interact(true,walker.position,sim.position,sim.speed)
+	walk_notice = "" if _is_expansion() else passengers.interact(true,walker.position,sim.position,sim.speed)
 	if walk_notice.is_empty():
 		if _on_foot_at_pump():
 			walk_fuel_selected = true
@@ -439,6 +479,11 @@ func _interact_on_foot() -> void:
 		else:
 			walk_notice = "No nearby interaction. Look for a passenger or petrol stop."
 	walk_notice_time = 4.0
+
+func _exit_tree() -> void:
+	if _region_owned != "val_sera" and Alps.region_id == _region_owned:
+		# Child stream exit has already joined its workers.
+		Alps.set_region("val_sera")
 
 func _ready() -> void:
 	kit.start_allowed = _mechanical_start
@@ -532,6 +577,7 @@ func _ready() -> void:
 		action_keys = config.get_value("keyboard","keys",defaults)
 	_configure_weather_menu()
 	menu.drive.connect(start)
+	menu.region_select.item_selected.connect(func(index: int): select_region(REGION_IDS[index]))
 	add_child(traffic_view)
 	add_child(road_signs)
 	road_signs.configure(Junctions.sign_anchors(), SpeedLimits.sign_posts())
@@ -657,13 +703,17 @@ func _build_road_hud() -> void:
 
 func set_traffic_density(level: int) -> void:
 	var s := Alps.station(sim.position)
-	traffic.configure(clampi(level, 0, 3), s)
+	traffic.configure(0 if _is_expansion() else clampi(level, 0, 3), s)
 	menu.traffic_density.select(traffic.density)
 	traffic_view.sync(traffic, s)
 	limit_state = SpeedLimits.hud_state(s, sim.speed * 3.6, _road_direction)
 	_refresh_road_hud()
 
 func _refresh_road_hud() -> void:
+	if _is_expansion():
+		road_hud_text.text = Alps.region_title() + "   •   Free exploration\n" + _weather_label
+		road_hud_text.modulate = Color("dcebe0")
+		return
 	var value := "%s    •    %s" % [limit_state.text, "FINES %d cr" % enforcement.total_fines if enforcement.enabled else "FINES OFF"]
 	value += "\n" + _weather_label
 	if not enforcement.feedback.is_empty():
@@ -672,6 +722,9 @@ func _refresh_road_hud() -> void:
 	road_hud_text.modulate = Color("ffcb82") if limit_state.over or not enforcement.feedback.is_empty() else Color("dcebe0")
 
 func _step_roads(dt: float, previous: Vector3, station: float) -> void:
+	if _is_expansion():
+		_refresh_road_hud()
+		return
 	var ds := wrapf(station - Alps.station(previous), -Alps.LENGTH * 0.5, Alps.LENGTH * 0.5)
 	if absf(ds) > 0.0001:
 		_road_direction = 1 if ds > 0.0 else -1
@@ -811,6 +864,8 @@ func start() -> void:
 			menu.mode_hint.show()
 			menu.mode_hint.text = "Park with engine off and no passenger before switching modes."
 			return
+		if candidate != "free_roam" and _is_expansion() and not select_region("val_sera"):
+			return
 		_activate_mode(candidate,itinerary)
 	menu.hide()
 	hud.show()
@@ -841,7 +896,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if event.keycode==KEY_ESCAPE:
 				remap = -1
 				action_keys = defaults.duplicate()
-			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_F,KEY_P,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_7]):
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_BRACKETLEFT,KEY_BRACKETRIGHT,KEY_F,KEY_P,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_7]):
 				action_keys[remap] = event.keycode
 				remap += 1
 			if remap==8 or remap==-1:
@@ -888,6 +943,8 @@ func handle(code: int) -> void:
 		set_view()
 	match code:
 		KEY_N: nav.mode = (nav.mode+1)%3
+		KEY_BRACKETLEFT: nav.cycle_target(-1)
+		KEY_BRACKETRIGHT: nav.cycle_target(1)
 		KEY_F2:
 			nav.mode = 0
 			remap = 0
@@ -951,8 +1008,9 @@ func reset() -> void:
 	if nav.fuel<=0:
 		sim.running = false
 		sim.engine = 0
-		place(380)
-		sim.position += Alps.right(380)*11
+		var pump := float(Alps.pump_stations()[0])
+		place(pump)
+		sim.position += Alps.right(pump)*11
 
 func _physics_process(dt: float) -> void:
 	if not driving:
@@ -988,7 +1046,8 @@ func _physics_process(dt: float) -> void:
 			float(Input.is_key_pressed(action_keys[0]) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_DOWN)))
 		walker.step(dt,movement,sim,terrain.active,_walk_blocked)
 		_walk_view()
-	passengers.step(dt,walker.position if walker.on_foot else sim.position)
+	if not _is_expansion():
+		passengers.step(dt,walker.position if walker.on_foot else sim.position)
 	walk_notice_time = maxf(0.0,walk_notice_time-dt)
 	braking = brake
 	weather.tick(dt)
@@ -999,7 +1058,7 @@ func _physics_process(dt: float) -> void:
 		_refresh_climate()
 	Alps.sample(sim,weather.wetness,weather.snow_cover,weather.temperature_c)
 	var station := Alps.station(sim.position)
-	ford.step(dt,Ford.depth_at(station,Alps.offset_at(sim.position,station)),sim.speed,sim.running or kit.crank > 0.0)
+	ford.step(dt,_ford_depth_at(sim.position),sim.speed,sim.running or kit.crank > 0.0)
 	if ford.flooded:
 		sim.running = false
 		kit.crank = 0.0
@@ -1095,7 +1154,7 @@ func _process(delta: float) -> void:
 		precipitation.update_weather(delta,foot_camera if walker.on_foot else camera,weather.rain*_weather_exposure,weather.snow*_weather_exposure)
 	walk_hud.visible = driving and walker.on_foot
 	if walk_hud.visible:
-		var offer := passengers.prompt(true,walker.position,sim.position,sim.speed)
+		var offer := "" if _is_expansion() else passengers.prompt(true,walker.position,sim.position,sim.speed)
 		walk_hud.text = "ON FOOT  |  WASD / arrows  •  P enter  •  F interact"
 		if not offer.is_empty():
 			walk_hud.text += "\n" + offer
@@ -1137,7 +1196,7 @@ func _process(delta: float) -> void:
 	if selected_vehicle == "satpura":
 		status += "  /  4H" if sim.four_wheel else "  /  2H"
 	info.text = "%03d km/h    %s    %s    %s    %s%s\n%04d m   •   %d FPS   %.1f ms   %d draws    |    Esc menu" % [absf(sim.speed)*3.6,gear_name,status,mode,sim.surface,"   REC" if sim.record else "",kit.odometer,Engine.get_frames_per_second(),delta*1000,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
-	var passenger_status := passengers.status()
+	var passenger_status := "" if _is_expansion() else passengers.status()
 	if not passenger_status.is_empty():
 		info.text += "\n" + passenger_status
 	if walk_notice_time > 0.0 and not walker.on_foot and not walk_notice.is_empty():

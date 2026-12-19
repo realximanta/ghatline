@@ -16,6 +16,7 @@ var mode_select := OptionButton.new()
 var trip_select := OptionButton.new()
 var buy_vehicle := Button.new()
 var mode_hint := Label.new()
+var region_select := OptionButton.new()
 var vehicle_caption: Label
 var resolutions := [Vector2i(854,480),Vector2i(960,540),Vector2i(1280,720)]
 
@@ -65,6 +66,7 @@ func _ready() -> void:
 	mode_hint.modulate = Color("cfdbd5")
 	mode_hint.hide()
 	box.add_child(mode_hint)
+	_choice(gameplay,"ALPINE REGION",region_select,["Val Sera","Lago Bruma","Col Vetro"])
 	var climate := HBoxContainer.new()
 	climate.add_theme_constant_override("separation",12)
 	box.add_child(climate)
@@ -96,7 +98,7 @@ func _ready() -> void:
 	leave.pressed.connect(func(): get_tree().quit())
 	box.add_child(leave)
 	# Explicit Tab / Shift+Tab order survives resolution and fullscreen changes.
-	var order: Array[Control] = [launch,select,traffic_density,vehicle_select,mode_select,trip_select,buy_vehicle,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,leave]
+	var order: Array[Control] = [launch,select,traffic_density,vehicle_select,region_select,mode_select,trip_select,buy_vehicle,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,leave]
 	for i in order.size():
 		order[i].focus_next = order[i].get_path_to(order[(i+1)%order.size()])
 		order[i].focus_previous = order[i].get_path_to(order[posmod(i-1,order.size())])

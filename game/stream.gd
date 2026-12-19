@@ -9,7 +9,14 @@ var material := StandardMaterial3D.new()
 var cube := BoxMesh.new()
 var crown: ArrayMesh
 var ground_material: ShaderMaterial
+const MAX_BUILDERS := 2
+const NORMAL_UPLOADS_PER_TICK := 1
+const OFFSETS := [0,1,-1,2,-2,3,-3,4]
+var last_direction := 0
 var last_cell := -1
+var peak_active := 0
+var peak_jobs := 0
+var last_upload_count := 0
 var target := []
 var built := 0
 
@@ -53,34 +60,69 @@ func install(id: int,data: RefCounted) -> void:
 	batch(node,crown,data.pines)
 	active[id] = [node,data.solids]
 	built += 1
+	peak_active = maxi(peak_active, active.size())
+	last_upload_count += 1
+
+# Call before changing the active region: running jobs read the same immutable
+# region as the main thread. Join their work before discarding the old world.
+func reset_region() -> void:
+	for pair in pending.values():
+		WorkerThreadPool.wait_for_task_completion(pair[0])
+	pending.clear()
+	for pair in active.values():
+		remove_child(pair[0])
+		pair[0].free()
+	active.clear()
+	target.clear()
+	last_cell = -1
+	last_direction = 0
+	collision_wheel = -1
+	collision_speed = 0.0
 
 func load_at(s: float,direction := 1,instant := false) -> void:
+	last_upload_count = 0
 	var id := posmod(floori(s/A.CELL),A.COUNT)
-	if id!=last_cell or instant:
+	var travel := -1 if direction < 0 else 1
+	if id!=last_cell or travel!=last_direction or instant:
 		last_cell = id
+		last_direction = travel
 		target.clear()
-		for step in [0,1,-1,2,-2,3,-3,4]:
-			target.append(posmod(id+direction*step,A.COUNT))
+		for step in OFFSETS:
+			target.append(posmod(id+travel*step,A.COUNT))
 		for old in active.keys():
 			if not old in target:
-				active[old][0].queue_free()
+				# Detach immediately, including collision proxies. Reversals and
+				# repeated instant jumps in one frame cannot pile up live meshes.
+				var node: Node = active[old][0]
+				remove_child(node)
+				node.free()
 				active.erase(old)
+	# First retire stale jobs. Never block ordinary driving on an unfinished
+	# build. Then spend a single upload per tick, always nearest the driver.
 	for key in pending.keys():
+		if not key in target and (instant or WorkerThreadPool.is_task_completed(pending[key][0])):
+			WorkerThreadPool.wait_for_task_completion(pending[key][0])
+			pending.erase(key)
+	for key in target:
+		if not pending.has(key):
+			continue
 		var job: int = pending[key][0]
-		if instant or WorkerThreadPool.is_task_completed(job):
+		if instant or (last_upload_count < NORMAL_UPLOADS_PER_TICK and WorkerThreadPool.is_task_completed(job)):
 			WorkerThreadPool.wait_for_task_completion(job)
-			if key in target:
-				install(key,pending[key][1])
+			install(key,pending[key][1])
 			pending.erase(key)
 	for key in target:
 		if active.has(key) or pending.has(key):
 			continue
+		if not instant and pending.size() >= MAX_BUILDERS:
+			break
 		var data := Cell.new()
 		if instant:
 			data.build(key)
 			install(key,data)
-		elif pending.size()<2:
+		else:
 			pending[key] = [WorkerThreadPool.add_task(data.build.bind(key)),data]
+			peak_jobs = maxi(peak_jobs,pending.size())
 
 func _exit_tree() -> void:
 	for pair in pending.values():
