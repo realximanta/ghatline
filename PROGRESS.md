@@ -10,3 +10,9 @@ M4 implemented on feat/m4-alpine-world. Draft PR #5. Run 50125609773 passed. Phy
 - Owner confirmed M4 testing; PR #5 merged into dev/ghatline. M5 development proceeds in draft PR #6. No owner M4 benchmark numbers supplied.
 - M5: owner confirmed Windows gameplay test and merged PR #6 into dev/ghatline at 2b3b75c.
 - M6: weather components and playable integration in draft PR #7; target Windows performance still needs owner validation.
+
+## M12 — Advanced hardware controls
+
+- Calibration profiles for wheel, separately mapped pedals and H-pattern shifter, optional mouse steering, retained keyboard/gamepad support and opt-in Windows directional feedback.
+- Godot tests: 39 controller checks, 95 feedback-policy checks, 16 M11 scene checks. Windows helper compile, self-test, package startup and visual regressions are checked by CI.
+- Pending: Review Windows CI and test any available real wheel/pedals/shifter on the target PC. Keyboard-only testing does not certify wheel support.

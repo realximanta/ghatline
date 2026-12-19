@@ -79,6 +79,12 @@ var m91_door_skin: Node3D
 var m91_door_pane: Node3D
 var braking := 0.0
 var pad := -1
+var rig := preload("res://m12_rig.gd").new()
+var rig_setup := preload("res://m12_calibration.gd").new()
+var rig_button := Button.new()
+var rig_feedback: Variant
+var rig_armed := false
+var rig_focused := true
 var action_keys := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_H,KEY_Q,KEY_E]
 var defaults := action_keys.duplicate()
 var mode_id := "free_roam"
@@ -418,9 +424,11 @@ func _toggle_walk() -> void:
 			if DisplayServer.get_name() != "headless":
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
-		var pads := Input.get_connected_joypads()
-		var parking := Input.is_key_pressed(action_keys[5]) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],JOY_BUTTON_RIGHT_STICK))
+		var fallback:=rig.fallback_pad()
+		var parking := Input.is_key_pressed(action_keys[5]) or (fallback>=0 and Input.is_joy_button_pressed(fallback,JOY_BUTTON_RIGHT_STICK))
 		if walker.try_exit(sim,terrain.active,parking,_walk_blocked):
+			_stop_rig_feedback()
+			rig.reset_latches()
 			kit.door_open = true
 			_walk_view()
 			foot_camera.make_current()
@@ -480,7 +488,44 @@ func _interact_on_foot() -> void:
 			walk_notice = "No nearby interaction. Look for a passenger or petrol stop."
 	walk_notice_time = 4.0
 
+func _stop_rig_feedback() -> void:
+	if rig_feedback != null and rig_armed:
+		rig_feedback.stop()
+	rig_armed=false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		rig_focused=false
+		_stop_rig_feedback()
+		rig.reset_latches()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		rig_focused=true
+
+func _devices_changed(_device: int, _connected: bool) -> void:
+	_stop_rig_feedback()
+	rig.discover()
+	rig_setup.refresh_devices()
+
+func _open_rig() -> void:
+	if driving: return
+	_stop_rig_feedback()
+	rig.discover()
+	menu.hide()
+	rig_setup.open(rig)
+
+func _arm_rig() -> void:
+	if rig_armed:
+		_stop_rig_feedback()
+		_vehicle_note("Steering feedback off")
+		return
+	if not rig_focused or walker.on_foot or rig.steering_device()<0 or rig_feedback==null:
+		_vehicle_note("Feedback unavailable: calibrate a supported wheel in Driver setup first.")
+		return
+	rig_armed=rig_feedback.arm(rig.steering_device(),0.25)
+	_vehicle_note(str(rig_feedback.status))
+
 func _exit_tree() -> void:
+	_stop_rig_feedback()
 	if _region_owned != "val_sera" and Alps.region_id == _region_owned:
 		# Child stream exit has already joined its workers.
 		Alps.set_region("val_sera")
@@ -560,6 +605,26 @@ func _ready() -> void:
 	nav.scene = self
 	add_child(nav)
 	add_child(menu)
+	rig.restore()
+	rig.discover()
+	Input.joy_connection_changed.connect(_devices_changed)
+	rig_button.text="Driver setup"
+	rig_button.tooltip_text="Profiles, steering, pedals, H-pattern calibration and mouse steering"
+	menu.weather_effects.get_parent().add_child(rig_button)
+	rig_button.pressed.connect(_open_rig)
+	# Insert into the menu's explicit forward and backward keyboard focus cycle.
+	menu.weather_effects.focus_next=menu.weather_effects.get_path_to(rig_button)
+	rig_button.focus_previous=rig_button.get_path_to(menu.weather_effects)
+	rig_button.focus_next=rig_button.get_path_to(menu.launch.get_parent().get_child(-1))
+	menu.launch.get_parent().get_child(-1).focus_previous=menu.launch.get_parent().get_child(-1).get_path_to(rig_button)
+	var setup_layer:=CanvasLayer.new()
+	setup_layer.layer=5
+	add_child(setup_layer)
+	setup_layer.add_child(rig_setup)
+	rig_setup.closed.connect(func(): menu.show(); rig_button.grab_focus())
+	var ffb_path:="res://m12_feedback.gd"
+	if ResourceLoader.exists(ffb_path):
+		rig_feedback=load(ffb_path).new()
 	for i in 4:
 		original_mounts[i] = wheels[i].position
 	stock_motor = kit.motor.stream
@@ -860,6 +925,8 @@ func _activate_mode(candidate: String, itinerary: int) -> void:
 		garage_save_clock = 0.0
 
 func start() -> void:
+	if rig_setup.visible: return
+	rig.reset_latches()
 	var candidate: String = GAME_MODES[maxi(0,menu.mode_select.selected)]
 	var itinerary := maxi(0,menu.trip_select.selected)
 	if candidate != mode_id or (candidate == "road_trip" and itinerary != trip_choice):
@@ -877,6 +944,17 @@ func start() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
+	if rig_setup.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+			rig_setup._close()
+			get_viewport().set_input_as_handled()
+		# Do not turn a shifter button into a menu click while testing bindings.
+		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			get_viewport().set_input_as_handled()
+		return
+	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and rig.reserved.has(event.device):
+		get_viewport().set_input_as_handled()
+		return
 	if walker.on_foot and event is InputEventMouseMotion:
 		if driving:
 			walker.look(-event.relative.x*0.003,-event.relative.y*0.003)
@@ -894,12 +972,13 @@ func _input(event: InputEvent) -> void:
 		set_view()
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if rig_setup.visible: return
 	if event.is_pressed() and not event.is_echo():
 		if remap>=0:
 			if event.keycode==KEY_ESCAPE:
 				remap = -1
 				action_keys = defaults.duplicate()
-			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_BRACKETLEFT,KEY_BRACKETRIGHT,KEY_F,KEY_P,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_7]):
+			elif event.keycode not in action_keys.slice(0,remap) and (event.keycode in defaults or event.keycode not in [KEY_N,KEY_BRACKETLEFT,KEY_BRACKETRIGHT,KEY_F,KEY_P,KEY_T,KEY_Y,KEY_O,KEY_U,KEY_M,KEY_C,KEY_B,KEY_R,KEY_I,KEY_K,KEY_L,KEY_J,KEY_Z,KEY_X,KEY_V,KEY_G,KEY_SPACE,KEY_F2,KEY_F4,KEY_F6,KEY_F9,KEY_PAGEUP,KEY_PAGEDOWN,KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_7]):
 				action_keys[remap] = event.keycode
 				remap += 1
 			if remap==8 or remap==-1:
@@ -917,6 +996,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func handle(code: int) -> void:
 	if code == KEY_ESCAPE:
 		if driving:
+			_stop_rig_feedback()
+			rig.reset_latches()
 			driving = false
 			walk_fuel_selected = false
 			if walker.on_foot and DisplayServer.get_name() != "headless":
@@ -965,6 +1046,7 @@ func handle(code: int) -> void:
 			ford.traction_assist = not ford.traction_assist
 			service_notice = "FWD loose-ground assist " + ("ON" if ford.traction_assist else "OFF")
 			service_timer = 3.0
+		KEY_F9: _arm_rig()
 		KEY_F6: sim.toggle_log()
 		KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: sim.select(code-KEY_0)
 		KEY_B: sim.select(-1)
@@ -1021,8 +1103,7 @@ func _physics_process(dt: float) -> void:
 	if remap>=0:
 		kit.silence()
 		return
-	var pads := Input.get_connected_joypads()
-	pad = -1 if pads.is_empty() else pads[0]
+	pad = rig.fallback_pad()
 	var drive := float(Input.is_key_pressed(action_keys[0]))
 	var steer := float(Input.is_key_pressed(action_keys[2]))-float(Input.is_key_pressed(action_keys[3]))
 	if smoke:
@@ -1031,6 +1112,14 @@ func _physics_process(dt: float) -> void:
 	var brake := float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_SPACE))
 	var clutch := float(Input.is_key_pressed(action_keys[4]))
 	var hand := Input.is_key_pressed(action_keys[5])
+	var keyboard:=rig.smooth_keys(drive,brake,dt)
+	drive=keyboard.x
+	brake=keyboard.y
+	if rig.current().mouse and not walker.on_foot and steer==0.0 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		var rect:=get_viewport().get_visible_rect()
+		var x:=clampf((get_viewport().get_mouse_position().x-rect.position.x)/maxf(1,rect.size.x)*2.0-1.0,-1,1)
+		steer=-signf(x)*clampf((absf(x)-0.04)/0.96,0,1)
+
 	if pad>=0:
 		var axis := Input.get_joy_axis(pad,JOY_AXIS_LEFT_X)
 		if absf(axis)>0.14:
@@ -1040,6 +1129,19 @@ func _physics_process(dt: float) -> void:
 		hand = hand or Input.is_joy_button_pressed(pad,JOY_BUTTON_RIGHT_STICK)
 		if Input.is_joy_button_pressed(pad,JOY_BUTTON_LEFT_STICK):
 			clutch = 1
+	if rig_focused and not walker.on_foot and not rig.active.is_empty():
+		var hw:=rig.sample(Input.get_joy_axis,Input.is_joy_button_pressed)
+		if rig.steering_device()>=0 and (absf(hw.steer)>0.0 or steer==0.0): steer=hw.steer
+		drive=maxf(drive,hw.gas)
+		brake=maxf(brake,hw.brake)
+		clutch=maxf(clutch,hw.clutch)
+		rig.select_gate(sim,hw.gate)
+		if rig_armed:
+			var previous_status:=str(rig_feedback.status)
+			# WinRT X is right-positive; the driving solver uses left-positive.
+			rig_feedback.tick(dt,true,rig.steering_device(),-float(hw.steer),sim.speed,sim.grip,0.8 if sim.surface in ["Gravel","Grass"] else 0.12)
+			rig_armed=rig_feedback.active
+			if str(rig_feedback.status)!=previous_status: _vehicle_note(str(rig_feedback.status))
 	if walker.on_foot:
 		drive = 0.0
 		brake = 1.0
