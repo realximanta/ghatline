@@ -23,7 +23,8 @@ const Career = preload("res://m10_career.gd")
 const School = preload("res://m10_school.gd")
 const GAME_MODES := ["free_roam","road_trip","off_road","career","driving_school"]
 const CREDIT_FILE := "user://m10_career.json"
-const TRIP_FILE := "user://m10_trip.cfg"
+var accessible := preload("res://m13_accessibility.gd").new()
+var trip_store := preload("res://m13_trip_store.gd").new()
 const M91Finish = preload("res://m91_vehicle_finish.gd")
 const M91_DOOR_PIVOT := Vector3(0.78,0,-1.98)
 const M91_GLASS_REST := Vector3(-0.025,1.13,0.65)
@@ -365,6 +366,7 @@ func set_view() -> void:
 	camera.position = Vector3(0.34,1.21+kit.seat,-1.51) if cockpit else (Vector3(0,1.08,-2.3) if bonnet else Vector3(0,3.1,6.3))
 	camera.rotation = Vector3(-0.06 if cockpit or bonnet else -0.23,0,0)
 	camera.fov = 68 if cockpit else 56
+	if accessible.steady: accessible.update_view()
 
 func _mechanical_start() -> bool:
 	if ford.flooded or _ford_depth_at(sim.position) >= ford.intake_height:
@@ -615,8 +617,8 @@ func _ready() -> void:
 	# Insert into the menu's explicit forward and backward keyboard focus cycle.
 	menu.weather_effects.focus_next=menu.weather_effects.get_path_to(rig_button)
 	rig_button.focus_previous=rig_button.get_path_to(menu.weather_effects)
-	rig_button.focus_next=rig_button.get_path_to(menu.launch.get_parent().get_child(-1))
-	menu.launch.get_parent().get_child(-1).focus_previous=menu.launch.get_parent().get_child(-1).get_path_to(rig_button)
+	rig_button.focus_next=rig_button.get_path_to(menu.access_options)
+	menu.access_options.focus_previous=menu.access_options.get_path_to(rig_button)
 	var setup_layer:=CanvasLayer.new()
 	setup_layer.layer=5
 	add_child(setup_layer)
@@ -672,6 +674,7 @@ func _ready() -> void:
 		_save_road_settings()
 	)
 	career.load_profile(CREDIT_FILE)
+	trip_store.open()
 	passengers.boarded.connect(func(id: String, stop: String): career.boarded(id,stop))
 	passengers.alighted.connect(func(id: String, stop: String): career.alighted(id,stop))
 	menu.mode_select.item_selected.connect(_preview_mode)
@@ -683,6 +686,8 @@ func _ready() -> void:
 	mode_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mode_hud.hide()
 	add_child(mode_hud)
+	add_child(accessible)
+	accessible.bind(self,menu.access_options)
 	_preview_mode(0)
 	hud.hide()
 	if smoke:
@@ -857,11 +862,7 @@ func _store_current_garage() -> void:
 func _save_mode() -> void:
 	_store_current_garage()
 	if mode_id in ["road_trip","off_road"]:
-		var state := ConfigFile.new()
-		if state.load(TRIP_FILE) != OK:
-			state.clear()
-		state.set_value(mode_id,str(trip_choice),objectives.snapshot())
-		state.save(TRIP_FILE)
+		trip_store.write(objectives.snapshot())
 
 func _activate_mode(candidate: String, itinerary: int) -> void:
 	_save_mode()
@@ -907,12 +908,10 @@ func _activate_mode(candidate: String, itinerary: int) -> void:
 		school.start()
 	elif candidate in ["road_trip","off_road"]:
 		objectives.start(candidate,trip_choice)
-		var state := ConfigFile.new()
 		var resume := objectives.suggested_start()
-		if state.load(TRIP_FILE) == OK:
-			var saved: Variant = state.get_value(candidate,str(trip_choice),{})
-			if saved is Dictionary and objectives.restore(saved):
-				resume = objectives.resume_station()
+		var saved := trip_store.checkpoint(candidate,trip_choice)
+		if not saved.is_empty() and objectives.restore(saved):
+			resume = objectives.resume_station()
 		reset()
 		sim.running = false
 		sim.engine = 0
@@ -1239,6 +1238,7 @@ func _physics_process(dt: float) -> void:
 	body.position = sim.position
 	body.rotation = Vector3(sim.pitch+sim.grade,sim.yaw,-sim.roll)
 	body.position.y = Alps.altitude(s)+sim.heave-(sim.pitch+sim.grade)*1.2
+	if accessible.steady: accessible.update_view()
 	for i in 4:
 		var tire: Node3D = wheels[i]
 		tire.position.y = (0.32 + float(vehicle_profile.radius) - 0.30 + sim.compression[i])/body.scale.y
@@ -1253,6 +1253,8 @@ func _process(delta: float) -> void:
 	mode_hud.visible = mode_id != "free_roam" and driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
 	if mode_hud.visible:
 		mode_hud.text = career.summary() if mode_id == "career" else (school.hud_text() if mode_id == "driving_school" else objectives.summary())
+		if mode_id in ["road_trip","off_road"] and not trip_store.warning.is_empty():
+			mode_hud.text += "\n" + trip_store.warning
 		var portal := get_viewport().get_visible_rect().size
 		mode_hud.position = Vector2(maxf(12.0,portal.x - mode_hud.get_minimum_size().x - 15.0),12.0)
 	if driving and remap < 0:

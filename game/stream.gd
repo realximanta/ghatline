@@ -19,6 +19,7 @@ var peak_jobs := 0
 var last_upload_count := 0
 var target := []
 var built := 0
+var settled_skips := 0
 
 func _init() -> void:
 	material.vertex_color_use_as_albedo = true
@@ -83,6 +84,11 @@ func load_at(s: float,direction := 1,instant := false) -> void:
 	last_upload_count = 0
 	var id := posmod(floori(s/A.CELL),A.COUNT)
 	var travel := -1 if direction < 0 else 1
+	# A settled window cannot require a job, upload or eviction. Avoid allocating
+	# pending.keys() and walking both target loops on every 60 Hz physics tick.
+	if not instant and id == last_cell and travel == last_direction and pending.is_empty() and active.size() == OFFSETS.size():
+		settled_skips += 1
+		return
 	if id!=last_cell or travel!=last_direction or instant:
 		last_cell = id
 		last_direction = travel

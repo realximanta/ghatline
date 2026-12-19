@@ -17,6 +17,7 @@ var trip_select := OptionButton.new()
 var buy_vehicle := Button.new()
 var mode_hint := Label.new()
 var region_select := OptionButton.new()
+var access_options := Button.new()
 var vehicle_caption: Label
 var resolutions := [Vector2i(854,480),Vector2i(960,540),Vector2i(1280,720)]
 
@@ -88,6 +89,8 @@ func _ready() -> void:
 	weather_effects.set_pressed_no_signal(true)
 	weather_effects.tooltip_text = "Toggle falling particles. Weather still affects grip, visibility and traffic."
 	toggles.add_child(weather_effects)
+	access_options.text = "Accessibility…"
+	toggles.add_child(access_options)
 	launch.text = "Start drive     →"
 	launch.custom_minimum_size.y = 42
 	launch.pressed.connect(func(): drive.emit())
@@ -98,7 +101,7 @@ func _ready() -> void:
 	leave.pressed.connect(func(): get_tree().quit())
 	box.add_child(leave)
 	# Explicit Tab / Shift+Tab order survives resolution and fullscreen changes.
-	var order: Array[Control] = [launch,select,traffic_density,vehicle_select,region_select,mode_select,trip_select,buy_vehicle,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,leave]
+	var order: Array[Control] = [launch,select,traffic_density,vehicle_select,region_select,mode_select,trip_select,buy_vehicle,weather_preset,time_of_day,day_length,full,enforcement_switch,weather_effects,access_options,leave]
 	for i in order.size():
 		order[i].focus_next = order[i].get_path_to(order[(i+1)%order.size()])
 		order[i].focus_previous = order[i].get_path_to(order[posmod(i-1,order.size())])

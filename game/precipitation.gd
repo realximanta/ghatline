@@ -46,6 +46,8 @@ void fragment() {
 var rain_batch: MultiMeshInstance3D
 var snow_batch: MultiMeshInstance3D
 var enabled := true
+# Visual-only; the weather simulation and surface grip never read this budget.
+var budget := 1.0
 var elapsed := 0.0
 
 func _ready() -> void:
@@ -98,8 +100,8 @@ func update_weather(dt: float, camera: Camera3D, rain: float, snow: float, activ
 	if not is_node_ready() or not enabled or not active or not is_instance_valid(camera) or not camera.is_inside_tree():
 		_hide_all()
 		return
-	var nr := clampi(roundi(RAIN_CAP * clampf(rain,0.0,1.0)),0,RAIN_CAP)
-	var ns := clampi(roundi(SNOW_CAP * clampf(snow,0.0,1.0)),0,SNOW_CAP)
+	var nr := clampi(roundi(RAIN_CAP * budget * clampf(rain,0.0,1.0)),0,RAIN_CAP)
+	var ns := clampi(roundi(SNOW_CAP * budget * clampf(snow,0.0,1.0)),0,SNOW_CAP)
 	if nr == 0 and ns == 0:
 		_hide_all()
 		return

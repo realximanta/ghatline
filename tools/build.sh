@@ -45,7 +45,7 @@ for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
 done
 cp tools/PLAY.txt ASSETS.md out/
 {
-  printf 'GHATLINE M12 • Windows x64 playtest candidate (not a release)\n'
+  printf 'GHATLINE M13 • Windows x64 playtest candidate (not a release)\n'
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
   printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'
@@ -149,6 +149,15 @@ if grep -Eq '^(SCRIPT ERROR|ERROR):' m12-feedback.log; then exit 1; fi
 timeout 90 godot --headless --path game --script ../tools/m12_controls_test.gd 2>&1 | tee m12_controls_test.log
 grep -Fxq 'GHATLINE_M12_CONTROLS_PASS' m12_controls_test.log
 if grep -Eq '^(SCRIPT ERROR|ERROR):' m12_controls_test.log; then exit 1; fi
+timeout 150 godot --headless --path game --script ../tools/m13_perf_test.gd 2>&1 | tee m13_perf_test.log
+grep -Fxq 'GHATLINE_M13_PERF_PASS' m13_perf_test.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m13_perf_test.log; then exit 1; fi
+timeout 150 godot --headless --path game --script ../tools/m13_qa_recovery.gd 2>&1 | tee m13_qa_recovery.log
+grep -Fxq 'GHATLINE_M13_QA_RECOVERY_PASS' m13_qa_recovery.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m13_qa_recovery.log; then exit 1; fi
+timeout 230 godot --headless --path game --script ../tools/m13_qa_soak.gd 2>&1 | tee m13_qa_soak.log
+grep -Fxq 'GHATLINE_M13_QA_SOAK_PASS' m13_qa_soak.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m13_qa_soak.log; then exit 1; fi
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'
