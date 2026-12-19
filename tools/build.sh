@@ -45,7 +45,7 @@ for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
 done
 cp tools/PLAY.txt ASSETS.md out/
 {
-  printf 'GHATLINE M11 • Windows x64 playtest candidate (not a release)\n'
+  printf 'GHATLINE M11.1 • Windows x64 playtest candidate (not a release)\n'
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
   printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'
@@ -126,6 +126,23 @@ done
 timeout 90 godot --headless --path game --script ../tools/m11_capture.gd -- --validate-scenes-only 2>&1 | tee m11-capture.log
 grep -Fxq 'GHATLINE_M11_SHOTS_VALID 4' m11-capture.log
 if grep -Eq '^(SCRIPT ERROR|ERROR):' m11-capture.log; then exit 1; fi
+timeout 120 godot --headless --path game --script ../tools/m111_world_test.gd 2>&1 | tee m111-world.log
+grep -Fxq 'GHATLINE_M111_WORLD_PASS' m111-world.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m111-world.log; then exit 1; fi
+timeout 120 godot --headless --path game --script ../tools/m111_weather_material_test.gd 2>&1 | tee m111-weather-material.log
+grep -Fxq 'GHATLINE_M111_WEATHER_MATERIAL_PASS' m111-weather-material.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m111-weather-material.log; then exit 1; fi
+timeout 120 godot --headless --path game --script ../tools/m111_landscape_test.gd 2>&1 | tee m111-landscape.log
+grep -Eq '^M111_LANDSCAPE_CHECKS [0-9]+ failed=0$' m111-landscape.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m111-landscape.log; then exit 1; fi
+timeout 120 godot --headless --path game --script ../tools/m111_local_art_test.gd 2>&1 | tee m111-local-art.log
+grep -Fxq 'GHATLINE_M111_LOCAL_ART_PASS' m111-local-art.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m111-local-art.log; then exit 1; fi
+timeout 120 godot --headless --path game --script ../tools/m111_lighting_test.gd 2>&1 | tee m111-lighting.log
+grep -Fxq 'GHATLINE_M111_LIGHTING_PASS' m111-lighting.log
+timeout 120 godot --headless --path game --script ../tools/m111_capture.gd -- --validate-scenes-only 2>&1 | tee m111-shots.log
+grep -Fxq 'GHATLINE_M111_SHOTS_VALID 6' m111-shots.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m111-{lighting,shots}.log; then exit 1; fi
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'

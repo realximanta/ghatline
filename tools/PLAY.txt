@@ -1,4 +1,4 @@
-GHATLINE M11  /  Windows x64  /  Kaveri  /  Playtest candidate
+GHATLINE M11.1  /  Windows x64  /  Kaveri  /  Playtest candidate
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -66,3 +66,9 @@ are no in-world crossings between maps. Other modes start on Val Sera.
 N toggles the map; [ and ] select mapped destinations. New loops have gravel
 alternates, two fuel/service stops each, rest shelters and lookouts. Ambient
 traffic and hitchhikers still run on Val Sera (not on the two expansion maps).
+
+M11.1: Select Free Roam, set 1280×720, and try the Val Sera viaduct, Lago
+Bruma's dam and shore, and the Col Vetro high pass. Compare noon in Clear
+with Rain at Dusk. Report any missing road, shoreline gaps, distracting
+shimmer, or stutter, and whether 960×540 helps. Routes and controls are
+unchanged. The PC playtest is required before M12 begins.

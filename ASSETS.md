@@ -20,3 +20,6 @@ Four fictional vehicles gain original curved shell geometry, tyre profiles and r
 
 ## M11 regional scenery
 Lago Bruma and Col Vetro geometry, regional profiles, foliage, water, lookouts and shelters are original and generated at runtime from `game/m11_regions.gd`, `game/m11_scenery.gd`, `game/m11_facilities.gd` and the existing streamed cell recipes. No maps, textures or external models copied. The materials inherited from M6.1 remain unchanged and carry the same attribution.
+
+## M11.1 environment polish
+The three Alpine regions share the existing procedural art and original 128×128 material field. New landforms, treelines, water and environmental details are authored as original mesh recipes and shader math, with no third-party image, model, map, logo or video. Weather material parameters only affect rendering; no postprocessing pass, screen reflection or additional light is required to draw them in Godot Compatibility. Preserve upstream license and engine notices in exported builds.

@@ -2,6 +2,7 @@ extends RefCounted
 const A = preload("res://alps.gd")
 const J = preload("res://junction_layout.gd")
 const Regional = preload("res://m11_scenery.gd")
+const Landscape = preload("res://m111_landscape.gd")
 const Facilities = preload("res://m11_facilities.gd")
 const Houses = preload("res://visual/alpine_houses.gd")
 var verts := PackedVector3Array()
@@ -75,7 +76,9 @@ func ground(s: float,side: int,k: int) -> Vector3:
 		if k==0:
 			span = 6.3
 	var p := A.point(s,span*side,height)
-	return p if A.region_id=="val_sera" else Regional.ground_vertex(p,s,side,k)
+	if A.region_id!="val_sera":
+		p = Regional.ground_vertex(p,s,side,k)
+	return Landscape.shape_ground(p,s,side,k)
 
 func landscape(s: int,t: int,side: int) -> void:
 	var previous := ground(s,side,0)
@@ -88,9 +91,11 @@ func landscape(s: int,t: int,side: int) -> void:
 			color = Color("eef4f6")
 		if A.region_id!="val_sera":
 			color = Regional.slope_tint(s,k,side,color)
+		color = Landscape.slope_color(s,side,k,a.y-A.altitude(s),color)
 		quad(previous,next,b,a,color,5.0 if k>=8 or a.y-A.altitude(s)>147 else (4.0 if k>=5 else 3.0))
 		previous = a
 		next = b
+	Landscape.append_treeline(self,s,side)
 
 func pine(s: float,x: float,h: float) -> void:
 	if (A.region_id=="val_sera" and J.blocks(s,x,3.4)) or (A.region_id!="val_sera" and Facilities.reserved(A.region_id,s,x,3.4)) or (A.region_id!="val_sera" and A.spur(s)>0 and absf(x-A.spur(s))<5.0):
@@ -178,6 +183,8 @@ func build(id: int) -> void:
 			var basin_crossing: bool = not old_map and Regional.lake_bridge(s)
 			if basin_crossing:
 				Regional.append_inlet(self,s,t)
+			elif not old_map:
+				Regional.append_river(self,s,t)
 			else:
 				for k in 6:
 					var side := 1 if k%2==0 else -1

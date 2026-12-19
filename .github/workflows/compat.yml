@@ -4,7 +4,7 @@ on:
     branches: ['feat/**', 'dev/ghatline']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   pull_request:
-    branches: ['dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles', 'feat/m10-game-modes']
+    branches: ['dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles', 'feat/m10-game-modes', 'feat/m11-expanded-world']
     paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
   workflow_dispatch:
 permissions:
@@ -39,17 +39,17 @@ jobs:
           test -s region-frames/capture.json
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M11-Alpine-regions-720p
+          name: GHATLINE-M11.1-Alpine-regions-720p
           path: region-frames/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M11-regression-frames
+          name: GHATLINE-M11.1-regression-frames
           path: view*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M11-Windows-x64-candidate
+          name: GHATLINE-M11.1-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M11-Windows-x64-candidate
+          name: GHATLINE-M11.1-Windows-x64-candidate
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
@@ -129,7 +129,7 @@ jobs:
             'Not a frame-rate measurement or physical Windows hardware sign-off.' > comparison/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M11-retained-environment-720p
+          name: GHATLINE-M11.1-retained-environment-720p
           path: comparison/
           if-no-files-found: error
 
@@ -157,6 +157,56 @@ jobs:
         run: bash candidate/tools/m91_compare.sh "$PWD/baseline" "$PWD/candidate" "$PWD/comparison" "$HOME/.cache/ghatline/godot"
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M11-vehicle-and-cockpit-720p
+          name: GHATLINE-M11.1-vehicle-and-cockpit-720p
+          path: comparison/
+          if-no-files-found: error
+
+  alpine-comparison:
+    name: M11.1 matched Alpine weather and scenery
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29560aa855f8f409226aef20ee4da3d701e5cd81
+          path: baseline
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+          fail-on-cache-miss: true
+      - name: Match M11 and M11.1 cameras and weather
+        run: bash candidate/tools/m111_compare.sh "$PWD/baseline" "$PWD/candidate" "$PWD/comparison" "$HOME/.cache/ghatline/godot"
+      - name: Preserve all three regions’ collision and road geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in baseline candidate; do
+            XDG_DATA_HOME="$RUNNER_TEMP/m111-world-$tree" timeout 120 "$HOME/.cache/ghatline/godot" --headless --path "$PWD/$tree/game" --script "$PWD/candidate/tools/m111_world_test.gd" 2>&1 | tee "comparison/$tree-world.log"
+            grep -Fxq 'GHATLINE_M111_WORLD_PASS' "comparison/$tree-world.log"
+            if grep -Eq '^(SCRIPT ERROR|ERROR):' "comparison/$tree-world.log"; then exit 1; fi
+          done
+          diff -u <(grep '^GHATLINE_M111_WORLD_SIGNATURE ' comparison/baseline-world.log) <(grep '^GHATLINE_M111_WORLD_SIGNATURE ' comparison/candidate-world.log)
+          python3 - <<'PY_CHECK'
+          from pathlib import Path
+          def geometry(name):
+              return {r.split()[1]: int(r.split()[2]) for r in Path(f'comparison/{name}-world.log').read_text().splitlines()
+                      if r.startswith('GHATLINE_M111_GEOMETRY_PAYLOAD ')}
+          base, candidate = geometry('baseline'), geometry('candidate')
+          assert base.keys() == candidate.keys() and len(base) == 3
+          for region, before in base.items():
+              after = candidate[region]
+              print(f'{region}: {before} -> {after} proxy bytes per 8-cell window')
+              assert before > 0 and after <= 1.20 * before, 'Environmental geometry exceeds the 20% ceiling'
+          PY_CHECK
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M11.1-before-after-720p
           path: comparison/
           if-no-files-found: error
