@@ -22,3 +22,9 @@ M4 implemented on feat/m4-alpine-world. Draft PR #5. Run 50125609773 passed. Phy
 - Settled-cell fast path, lower-allocation navigation, opt-in render presets and profiling, validated trip save recovery, larger text and steady chase camera.
 - 26 performance assertions, 28 recovery/comfort checks, 16 soak assertions over six simulated laps; no HD 4600 frame-rate measurement.
 - Pending: Run a repeatable physical drive and compare the same route, resolution and weather; keep native preset as default.
+
+## M14 — Windows release preparation
+
+- Standalone portable archive with exact source identity, required notices, dependency inventory and file-integrity manifest; original asset audit and native clean extraction/relaunch test.
+- 14 archive tests and 10 audit policy tests passed locally; CI validates the exact Windows ZIP, clean launch and preserved saved Career.
+- Pending: The owner tests M12, M13 and M14 separately. Physical wheel and HD 4600 timings and separate release approval are not provided by hosted CI.

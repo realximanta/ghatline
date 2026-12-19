@@ -31,6 +31,9 @@ jobs:
           if-no-files-found: error
   package:
     needs: wheel-helper
+    outputs:
+      candidate_id: ${{ steps.m14candidate.outputs.artifact-id }}
+      candidate_digest: ${{ steps.m14candidate.outputs.artifact-digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -70,27 +73,40 @@ jobs:
           name: GHATLINE-M11.1-regression-frames
           path: view*.png
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - name: Stage and verify the offline distribution
+        run: bash tools/m14_prepare.sh
+      - id: m14candidate
+        uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M13-Windows-x64-candidate
+          name: GHATLINE-M14-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
+    name: Clean install and saved-career relaunch (Windows x64)
     needs: package
     runs-on: windows-2022
-    timeout-minutes: 5
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: GHATLINE-M13-Windows-x64-candidate
-      - shell: pwsh
+          persist-credentials: false
+      - name: Download and verify the exact ZIP offered to the owner
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ID: ${{ needs.package.outputs.candidate_id }}
+          CANDIDATE_DIGEST: ${{ needs.package.outputs.candidate_digest }}
         run: |
-          $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
-          Get-Content smoke.log
-          if ($p.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern GHATLINE_SMOKE) -or (Select-String -Path smoke.log -Pattern '^(SCRIPT ERROR|ERROR):')) { throw 'Failed packaged smoke' }
-          if (!(Test-Path GhatlineWheel.exe -PathType Leaf)) { throw 'Missing packaged wheel helper' }
-          & .\GhatlineWheel.exe --self-test
-          if ($LASTEXITCODE -ne 0) { throw 'Packaged wheel helper self-test failed' }
+          if ($env:CANDIDATE_ID -notmatch '^\d+$') { throw 'Missing artifact ID' }
+          $archive = Join-Path $env:RUNNER_TEMP 'GHATLINE-M14-candidate.zip'
+          $url = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:CANDIDATE_ID/zip"
+          curl.exe --silent --show-error --fail --retry 3 --location --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/vnd.github+json' --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          Remove-Item Env:GH_TOKEN
+          & ./tools/m14_clean_windows.ps1 -Archive $archive -Source $env:GITHUB_SHA -ArchiveDigest $env:CANDIDATE_DIGEST
 
   comparison:
     name: Retained M6.1 visual comparison

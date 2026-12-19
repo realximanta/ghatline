@@ -45,7 +45,7 @@ for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
 done
 cp tools/PLAY.txt ASSETS.md out/
 {
-  printf 'GHATLINE M13 • Windows x64 playtest candidate (not a release)\n'
+  printf 'GHATLINE M14 • Windows x64 playtest candidate (not a release)\n'
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
   printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'

@@ -675,6 +675,9 @@ func _ready() -> void:
 	)
 	career.load_profile(CREDIT_FILE)
 	trip_store.open()
+	if smoke and OS.get_cmdline_user_args().has("--m14-check-profile"):
+		# Explicit CI opt-in: check the production loader, not just file survival.
+		print("GHATLINE_M14_LOADED generation=%d jobs=%d" % [career.generation, career.jobs])
 	passengers.boarded.connect(func(id: String, stop: String): career.boarded(id,stop))
 	passengers.alighted.connect(func(id: String, stop: String): career.alighted(id,stop))
 	menu.mode_select.item_selected.connect(_preview_mode)
