@@ -1,0 +1,254 @@
+name: Compatibility
+on:
+  push:
+    branches: ['main', 'feat/**', 'dev/ghatline']
+    paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
+  pull_request:
+    branches: ['main', 'dev/ghatline', 'feat/m7-mechanical-systems', 'feat/m8-character-npcs', 'feat/m9-vehicles', 'feat/m10-game-modes', 'feat/m11-expanded-world', 'feat/m12-hardware-controls', 'feat/m13-optimization-qa']
+    paths: ['game/**', '.github/workflows/compat.yml', 'tools/**', 'ASSETS.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compatibility-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  wheel-helper:
+    name: Compile and test Windows wheel helper
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build wheel helper and run self-test and capability probe
+        shell: pwsh
+        run: ./tools/build_m12_ffb.ps1 -OutputDirectory "$PWD/ffb-out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghatline-native-wheel-helper
+          path: ffb-out/GhatlineWheel.exe
+          if-no-files-found: error
+  package:
+    needs: wheel-helper
+    outputs:
+      candidate_id: ${{ steps.m14candidate.outputs.artifact-id }}
+      candidate_digest: ${{ steps.m14candidate.outputs.artifact-digest }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+      - run: bash tools/build.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: ghatline-native-wheel-helper
+          path: out/
+      - name: Check that the Windows candidate includes the native wheel helper
+        run: test -s out/GhatlineWheel.exe
+      - name: Mesa Compatibility frame
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a "$HOME/.cache/ghatline/godot" --audio-driver Dummy --path game --fixed-fps 60 -- --capture "$PWD"
+          test -s view8.png && test -s view16.png && test -s view24.png && test -s view32.png && test -s view40.png && test -s view56.png && test -s view80.png
+      - name: Capture the new Alpine regions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p region-frames
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 200 xvfb-run -a -s '-screen 0 1280x720x24' "$HOME/.cache/ghatline/godot" --path game --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --audio-driver Dummy --script "$PWD/tools/m11_capture.gd" -- "$PWD/region-frames" 2>&1 | tee region-frames/capture.log
+          grep -Fxq 'GHATLINE_M11_CAPTURE_OK 4' region-frames/capture.log
+          if grep -Eq '^(SCRIPT ERROR|ERROR):' region-frames/capture.log; then exit 1; fi
+          test "$(find region-frames -maxdepth 1 -name '*.png' | wc -l)" -eq 4
+          test -s region-frames/capture.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M11.1-Alpine-regions-720p
+          path: region-frames/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M11.1-regression-frames
+          path: view*.png
+          if-no-files-found: error
+      - name: Stage and verify the offline distribution
+        run: bash tools/m14_prepare.sh
+      - id: m14candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M14-Windows-x64-candidate
+          path: out/
+          if-no-files-found: error
+  windows:
+    name: Clean install and saved-career relaunch (Windows x64)
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and verify the exact ZIP offered to the owner
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ID: ${{ needs.package.outputs.candidate_id }}
+          CANDIDATE_DIGEST: ${{ needs.package.outputs.candidate_digest }}
+        run: |
+          if ($env:CANDIDATE_ID -notmatch '^\d+$') { throw 'Missing artifact ID' }
+          $archive = Join-Path $env:RUNNER_TEMP 'GHATLINE-M14-candidate.zip'
+          $url = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:CANDIDATE_ID/zip"
+          curl.exe --silent --show-error --fail --retry 3 --location --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/vnd.github+json' --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          Remove-Item Env:GH_TOKEN
+          & ./tools/m14_clean_windows.ps1 -Archive $archive -Source $env:GITHUB_SHA -ArchiveDigest $env:CANDIDATE_DIGEST
+
+  comparison:
+    name: Retained M6.1 visual comparison
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      M6_BASE: 239835117ebb1e40dbd878069ad322d6e2bc4ffa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.M6_BASE }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+          fail-on-cache-miss: true
+      - name: Capture identical shots with the same camera script at native 720p
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$PWD"
+          gd="$HOME/.cache/ghatline/godot"
+          test "$(git -C baseline rev-parse HEAD)" = "$M6_BASE"
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          harness="$base/candidate/tools/m61_capture.gd"
+          test -s "$harness"
+          mkdir -p comparison
+          for source in baseline candidate; do
+            label=before
+            if [[ "$source" = candidate ]]; then label=after; fi
+            out="$base/comparison/$label"
+            mkdir -p "$out"
+            export XDG_DATA_HOME="$RUNNER_TEMP/capture-data-$label"
+            export XDG_CONFIG_HOME="$RUNNER_TEMP/capture-config-$label"
+            export XDG_CACHE_HOME="$RUNNER_TEMP/capture-cache-$label"
+            timeout 90 "$gd" --headless --path "$base/$source/game" --import >"$out/import.log" 2>&1
+            timeout 120 "$gd" --headless --path "$base/$source/game" --script "$base/candidate/tools/m61_geometry.gd" 2>&1 | tee "$out/geometry.log"
+            grep -Fxq 'GHATLINE_M61_GEOMETRY_PASS' "$out/geometry.log"
+            grep -Ex 'GHATLINE_OBSTACLE_FOOTPRINTS [a-f0-9]{64}' "$out/geometry.log" > "$out/collision-signature.txt"
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 1280x720x24' \
+              "$gd" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 \
+              --path "$base/$source/game" --script "$harness" -- "$out" 2>&1 | tee "$out/capture.log"
+            if grep -Eq '^(SCRIPT ERROR|ERROR):' "$out"/{capture,geometry,import}.log; then exit 1; fi
+            grep -Fxq 'GHATLINE_M61_CAPTURE_OK 4' "$out/capture.log"
+            for shot in village viaduct gravel summit; do
+              test -s "$out/$shot.png"
+              python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); assert b[:8]==bytes.fromhex("89504E470D0A1A0A") and struct.unpack(">II",b[16:24])==(1280,720)' "$out/$shot.png"
+            done
+            test -s "$out/capture.json"
+            git -C "$source" rev-parse HEAD > "$out/source-commit.txt"
+          done
+          cmp comparison/before/collision-signature.txt comparison/after/collision-signature.txt
+          python3 -c 'import json; load=lambda path: json.load(open(path))["shots"]; assert load("comparison/before/capture.json")==load("comparison/after/capture.json"), "Capture cameras differ"'
+          printf '%s\n' 'Matched 1280x720 Godot Compatibility screenshots, software Mesa.' \
+            'Not a frame-rate measurement or physical Windows hardware sign-off.' > comparison/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M11.1-retained-environment-720p
+          path: comparison/
+          if-no-files-found: error
+
+  vehicle-comparison:
+    name: M9.1 matched vehicle and cockpit comparison
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 33ecc027f69087251241eb3aef3684897e235635
+          path: baseline
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+          fail-on-cache-miss: true
+      - name: Match cameras, conditions and resolution
+        run: bash candidate/tools/m91_compare.sh "$PWD/baseline" "$PWD/candidate" "$PWD/comparison" "$HOME/.cache/ghatline/godot"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M11.1-vehicle-and-cockpit-720p
+          path: comparison/
+          if-no-files-found: error
+
+  alpine-comparison:
+    name: M11.1 matched Alpine weather and scenery
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29560aa855f8f409226aef20ee4da3d701e5cd81
+          path: baseline
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ghatline
+          key: godot-4.8-stable-linux-win64-v1
+          fail-on-cache-miss: true
+      - name: Match M11 and M11.1 cameras and weather
+        run: bash candidate/tools/m111_compare.sh "$PWD/baseline" "$PWD/candidate" "$PWD/comparison" "$HOME/.cache/ghatline/godot"
+      - name: Preserve all three regions’ collision and road geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in baseline candidate; do
+            XDG_DATA_HOME="$RUNNER_TEMP/m111-world-$tree" timeout 120 "$HOME/.cache/ghatline/godot" --headless --path "$PWD/$tree/game" --script "$PWD/candidate/tools/m111_world_test.gd" 2>&1 | tee "comparison/$tree-world.log"
+            grep -Fxq 'GHATLINE_M111_WORLD_PASS' "comparison/$tree-world.log"
+            if grep -Eq '^(SCRIPT ERROR|ERROR):' "comparison/$tree-world.log"; then exit 1; fi
+          done
+          diff -u <(grep '^GHATLINE_M111_WORLD_SIGNATURE ' comparison/baseline-world.log) <(grep '^GHATLINE_M111_WORLD_SIGNATURE ' comparison/candidate-world.log)
+          python3 - <<'PY_CHECK'
+          from pathlib import Path
+          def geometry(name):
+              return {r.split()[1]: int(r.split()[2]) for r in Path(f'comparison/{name}-world.log').read_text().splitlines()
+                      if r.startswith('GHATLINE_M111_GEOMETRY_PAYLOAD ')}
+          base, candidate = geometry('baseline'), geometry('candidate')
+          assert base.keys() == candidate.keys() and len(base) == 3
+          for region, before in base.items():
+              after = candidate[region]
+              print(f'{region}: {before} -> {after} proxy bytes per 8-cell window')
+              assert before > 0 and after <= 1.20 * before, 'Environmental geometry exceeds the 20% ceiling'
+          PY_CHECK
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M11.1-before-after-720p
+          path: comparison/
+          if-no-files-found: error

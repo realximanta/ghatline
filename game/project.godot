@@ -1,0 +1,14 @@
+config_version=5
+[application]
+config/name="GHATLINE"
+run/main_scene="res://pass.tscn"
+[display]
+window/size/viewport_width=854
+window/size/viewport_height=480
+window/stretch/mode="viewport"
+[physics]
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

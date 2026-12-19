@@ -1,0 +1,19 @@
+# Architecture
+Implemented so far at bootstrap: repository records only.
+Planned: isolate fixed-step SI simulation from interpolated presentation, data, platform and test adapters. See PROJECT_SPEC.md §4 for complete boundaries.
+
+Decision 001 selects Godot Compatibility. Planned M0 flow is keyboard → 60 Hz planar integrator → interpolated vehicle transform → chase camera. Static scenery shares geometry by material. Simulation owns numeric state on the main thread. M2 replaces the planar integrator when rigid-body contacts arrive. Compare fixed-step convergence before introducing substeps.
+Implemented M0: game/pass.gd batches static road and trees by material, attaches camera to the interpolated body and updates diagnostics per frame. game/motion.gd owns motion.
+
+M1 game/menu.gd owns display choices. The pass scene gates fixed physics on session state and keeps the HUD separate from menu controls. Camera changes share a single simulated car. No save or settings persistence yet.
+
+M2 decision: keep one custom integrator for the road test. Horizontal motion, yaw, sprung heave, pitch and roll use SI forces at four contact patches. Forward and left are positive. Car parameters in kaveri.gd are hypothetical. Engine speed integrates net torque, governor and drag. An impulse-limited friction clutch drives the average front axle through an ideal open differential. Per-wheel spin is integrated separately. Use a linear slip response capped by a friction circle, a simple approximation to the elastic and sliding regions of a brush model. No measured coefficients for a Pacejka fit. Linear spring preload, separate rebound damping and anti-roll coupling assume continuous road contact. No unsprung masses, obstacle impulses or rollover. Do not run a second rigid-body solver in parallel.
+
+M3: pass.gd maps physical keys and controller axes/buttons into the 60 Hz loop. equipment.gd handles switches, starter pulse, lamps, driver window and door state, audio and independent camera textures. cluster.gd draws the RHD instruments from solver values and dispatches mouse clicks through the same switches. Three rear cameras share the 3D world. Economy refreshes one view per two rendered frames and high one per frame after initialization. Off disables all mirror renders. The odometer tracks session travel only. Engine tone is a synthesized loop pitched by crank speed.
+M4 geometry uses a periodic polar function with station in [0,12000). Curvature varies the metric distance, measured by summing 1 m chord samples. Directional grade feeds the M2 longitudinal solver. A common height at each station makes both branch junctions continuous.
+
+M4 game/stream.gd requests three trailing and four leading 200-station cells plus the current cell. Direction is chosen at cell entry. Two worker jobs at most generate plain arrays in cell.gd. The main thread installs an ArrayMesh plus tinted box and pine MultiMeshes per cell. It removes stale nodes and joins outstanding jobs on exit. Initial load and explicit repositioning use a synchronous path. Collision proxies follow active cells. The finite coordinate range permits one world origin. Engine frustum culling operates at cell granularity. No separate occlusion or automatic detail hierarchy yet.
+
+game/navigator.gd projects the ring and spur to the overview. Approximate landmark distances come from a main-line chord table. Stationary engine-off filling uses the forecourt geometry. The provisional 35 L tank starts with 21 L per session.
+
+M12 sends separately calibrated steering, pedal and H-pattern inputs through the same fixed-step driver and clutch rules as the keyboard. Windows directional feedback is an optional out-of-process adapter, not an alternate steering solver or gamepad rumble. The build compiles the sidecar with the Windows SDK; it has no installer or network dependency. Supported drivers and motor behavior still need real hardware validation.

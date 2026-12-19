@@ -1,0 +1,74 @@
+GHATLINE M11.1  /  Windows x64  /  Kaveri  /  Playtest candidate
+Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
+First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
+bonnet and chase. Click cockpit switches. Hold right mouse to look around.
+Page Up/Down adjusts the seat. F4 cycles economy/high/off for all mirrors.
+A/D steer, S or Space brake, H handbrake. E upshift, Q downshift or 1-5.
+0 neutral. Stop before B reverse, then W. M toggles manual clutch.
+Hold Shift for manual shifts or restarting after a stall. R reset, Esc menu.
+O driver door when stopped, U driver window. Door closes when moving.
+L lights, Z/X turn signals, V hazards, J wipers, G horn. F6 logs CSV.
+F2 rebinds eight driving keys in order. Esc during binding restores defaults.
+Controller: Start menu, A start engine, B stop engine, X camera, Y reverse,
+RT gas, LT brake, left stick steer, LB/RB shift, stick clicks clutch/handbrake,
+D-pad left/right indicators, up lights, down wipers. Back resets.
+13.2 km loop. N cycles navigation. At a pump stop, tap K and hold F. R recovers on the main road.
+
+Traffic: the menu offers Off, Light (default), Normal and Busy. Try Light on older PCs.
+Untick Traffic fines in the menu to practise without penalties.
+Keep right in Val Sera. Watch posted limits and the HUD. Stop at red signals
+and STOP signs, yield before merging, and slow down before entering a village.
+
+M6 weather: in Free Roam, choose Weather, Start Time and Day Length before
+starting. Try Rain at Dusk for a first run, or Snow in daylight to feel the
+difference in grip. Auto lets the weather change during a drive. Frozen holds
+the time of day; it does not freeze your car. J toggles wipers; L toggles lights.
+If falling rain or snow slows your PC, untick Rain / snow FX. It only switches
+off the visible particles: road grip, visibility and traffic still respond.
+
+M6.1 graphics playtest: try 1280×720 first, then 960×540 or 854×480 if needed.
+Drive the village, viaduct, gravel junction and summit in clear weather, then
+repeat at dusk or in rain. Report resolution, frame rate or stutter, and any
+missing scenery or collision differences. This is not an approved release.
+
+M7: T toggles the optional FWD loose-ground assist. At a petrol station with
+engine off and stopped, hold Y for service; F remains refuel. The optional
+gravel ford at station 3060 has a shallow line on the side nearer the main
+road. Deep water can flood the engine; get back to dry ground or use R recovery.
+
+M8: Stop and hold H, then press P to get out. Use WASD or arrows and mouse
+on foot. Press P back at the driver door to enter. F interacts with nearby
+passengers; at a petrol pump (engine off, car nearby) hold F to refuel.
+Try the passenger marker at Larch village on the verge around route 138 m.
+
+M9: Choose a car in the existing menu. Kaveri and Konkan are hatchbacks,
+Nilgiri is a compact crossover, and Satpura is an off-road SUV. With Satpura
+stopped, press 7 to toggle 2H / 4H. Stop, switch off and be seated without
+a passenger to swap cars. Each car keeps its own in-session condition and fuel.
+
+M9.1 vehicle graphics: At 1280×720, pick each car from the existing selector.
+Cycle C between chase and driver view, then try O (door) and U (window) at a
+stop, the L/Z/X lights and indicators, and J wipers in rain. Check the forward
+view and instrument readability, and use P to get out and look at the paint,
+wheels and door seams. Report stutter or any clipping; try the existing lower
+resolution presets if needed. This is a graphics playtest, not a release.
+
+M10: Game Mode in the existing menu selects Free Roam, Road Trip (two
+itineraries), Off-road (gravel and ford), Career, or Driving School. Park
+with the engine off and no passenger before changing mode. Esc pauses and
+resumes progress. Career saves locally, charges 2 cr/L fuel and 15 cr per
+service, and uses the real traffic citations. School uses the actual roads;
+R restarts its lesson. Use the on-screen goal, not a different key layout.
+
+M11: In Free Roam, use Alpine Region to choose Val Sera, Lago Bruma or
+Col Vetro. Park safely and shut off the engine before switching maps; there
+are no in-world crossings between maps. Other modes start on Val Sera.
+N toggles the map; [ and ] select mapped destinations. New loops have gravel
+alternates, two fuel/service stops each, rest shelters and lookouts. Ambient
+traffic and hitchhikers still run on Val Sera (not on the two expansion maps).
+
+M11.1: Select Free Roam, set 1280×720, and try the Val Sera viaduct, Lago
+Bruma's dam and shore, and the Col Vetro high pass. Compare noon in Clear
+with Rain at Dusk. Report any missing road, shoreline gaps, distracting
+shimmer, or stutter, and whether 960×540 helps. Routes and controls are
+unchanged. The PC playtest is required before M12 begins.
