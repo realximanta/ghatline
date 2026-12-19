@@ -45,7 +45,7 @@ for file in LICENSE.txt COPYRIGHT.txt AUTHORS.md; do
 done
 cp tools/PLAY.txt ASSETS.md out/
 {
-  printf 'GHATLINE M9 • Windows x64 playtest candidate (not a release)\n'
+  printf 'GHATLINE M9.1 • Windows x64 playtest candidate (not a release)\n'
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Godot: %s • Compatibility renderer\n' "$(godot --version)"
   printf 'Hardware acceptance is pending. Test at 1280x720 on the target PC.\n'
@@ -91,6 +91,20 @@ for suite in m9_dynamics_test m9_identity_test m9_scene; do
   if grep -Eq '^(SCRIPT ERROR|ERROR):' "$suite.log"; then exit 1; fi
 done
 grep -Fxq GHATLINE_M9_SCENE_PASS m9_scene.log
+for suite in m91_hatch_test m91_suv_test m91_wheel_test m91_cockpit_test m91_finish_test; do
+  timeout 90 godot --headless --path game --script "../tools/$suite.gd" 2>&1 | tee "$suite.log"
+  if grep -Eq '^(SCRIPT ERROR|ERROR):' "$suite.log"; then exit 1; fi
+done
+grep -Eq '^M91_HATCH [0-9]+ checks; 0 failures$' m91_hatch_test.log
+grep -Eq '^M91_SUV [0-9]+ checks; 0 failures$' m91_suv_test.log
+grep -Eq '^M91_WHEELS [0-9]+ checks; 0 failures$' m91_wheel_test.log
+grep -Eq '^M91_COCKPIT [0-9]+ checks; 0 failures$' m91_cockpit_test.log
+grep -Fxq GHATLINE_M91_FINISH_PASS m91_finish_test.log
+timeout 120 godot --headless --path game --script ../tools/m91_scene.gd 2>&1 | tee m91-scene.log
+grep -Fxq GHATLINE_M91_SCENE_PASS m91-scene.log
+timeout 120 godot --headless --path game --script ../tools/m91_capture.gd -- --validate-scenes-only 2>&1 | tee m91-capture.log
+grep -Fxq 'GHATLINE_M91_SHOTS_VALID 8' m91-capture.log
+if grep -Eq '^(SCRIPT ERROR|ERROR):' m91-{scene,capture}.log; then exit 1; fi
 timeout 30 godot --headless --path game --fixed-fps 60 -- --smoke | tee smoke.log
 grep GHATLINE_SMOKE smoke.log
 godot --headless --path game --export-release 'Windows Desktop'
