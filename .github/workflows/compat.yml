@@ -27,14 +27,29 @@ jobs:
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 timeout 120 xvfb-run -a "$HOME/.cache/ghatline/godot" --audio-driver Dummy --path game --fixed-fps 60 -- --capture "$PWD"
           test -s view8.png && test -s view16.png && test -s view24.png && test -s view32.png && test -s view40.png && test -s view56.png && test -s view80.png
+      - name: Capture the new Alpine regions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p region-frames
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 200 xvfb-run -a -s '-screen 0 1280x720x24' "$HOME/.cache/ghatline/godot" --path game --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --audio-driver Dummy --script "$PWD/tools/m11_capture.gd" -- "$PWD/region-frames" 2>&1 | tee region-frames/capture.log
+          grep -Fxq 'GHATLINE_M11_CAPTURE_OK 4' region-frames/capture.log
+          if grep -Eq '^(SCRIPT ERROR|ERROR):' region-frames/capture.log; then exit 1; fi
+          test "$(find region-frames -maxdepth 1 -name '*.png' | wc -l)" -eq 4
+          test -s region-frames/capture.json
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M10-regression-frames
+          name: GHATLINE-M11-Alpine-regions-720p
+          path: region-frames/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-M11-regression-frames
           path: view*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M10-Windows-x64-candidate
+          name: GHATLINE-M11-Windows-x64-candidate
           path: out/
           if-no-files-found: error
   windows:
@@ -44,7 +59,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GHATLINE-M10-Windows-x64-candidate
+          name: GHATLINE-M11-Windows-x64-candidate
       - shell: pwsh
         run: |
           $p = Start-Process .\Ghatline.exe -ArgumentList '--headless --fixed-fps 60 --log-file smoke.log -- --smoke' -PassThru -Wait
@@ -114,7 +129,7 @@ jobs:
             'Not a frame-rate measurement or physical Windows hardware sign-off.' > comparison/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M10-retained-environment-720p
+          name: GHATLINE-M11-retained-environment-720p
           path: comparison/
           if-no-files-found: error
 
@@ -142,6 +157,6 @@ jobs:
         run: bash candidate/tools/m91_compare.sh "$PWD/baseline" "$PWD/candidate" "$PWD/comparison" "$HOME/.cache/ghatline/godot"
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-M10-vehicle-and-cockpit-720p
+          name: GHATLINE-M11-vehicle-and-cockpit-720p
           path: comparison/
           if-no-files-found: error

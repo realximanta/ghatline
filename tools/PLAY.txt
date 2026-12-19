@@ -1,4 +1,4 @@
-GHATLINE M10  /  Windows x64  /  Kaveri  /  Playtest candidate
+GHATLINE M11  /  Windows x64  /  Kaveri  /  Playtest candidate
 Extract the full ZIP. Launch Ghatline.exe offline. Start drive, tap I, then W.
 First gear and automatic clutch are selected. K shuts down. C cycles cockpit,
 bonnet and chase. Click cockpit switches. Hold right mouse to look around.
@@ -59,3 +59,10 @@ with the engine off and no passenger before changing mode. Esc pauses and
 resumes progress. Career saves locally, charges 2 cr/L fuel and 15 cr per
 service, and uses the real traffic citations. School uses the actual roads;
 R restarts its lesson. Use the on-screen goal, not a different key layout.
+
+M11: In Free Roam, use Alpine Region to choose Val Sera, Lago Bruma or
+Col Vetro. Park safely and shut off the engine before switching maps; there
+are no in-world crossings between maps. Other modes start on Val Sera.
+N toggles the map; [ and ] select mapped destinations. New loops have gravel
+alternates, two fuel/service stops each, rest shelters and lookouts. Ambient
+traffic and hitchhikers still run on Val Sera (not on the two expansion maps).

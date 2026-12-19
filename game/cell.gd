@@ -1,6 +1,8 @@
 extends RefCounted
 const A = preload("res://alps.gd")
 const J = preload("res://junction_layout.gd")
+const Regional = preload("res://m11_scenery.gd")
+const Facilities = preload("res://m11_facilities.gd")
 const Houses = preload("res://visual/alpine_houses.gd")
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -72,7 +74,8 @@ func ground(s: float,side: int,k: int) -> Vector3:
 		height += 35*clampf((5-k)*0.5,0,1)
 		if k==0:
 			span = 6.3
-	return A.point(s,span*side,height)
+	var p := A.point(s,span*side,height)
+	return p if A.region_id=="val_sera" else Regional.ground_vertex(p,s,side,k)
 
 func landscape(s: int,t: int,side: int) -> void:
 	var previous := ground(s,side,0)
@@ -83,12 +86,14 @@ func landscape(s: int,t: int,side: int) -> void:
 		var color := Color(["829656","829656","71874e","586e43","466047","66726b","777f82","b2babe","f1f3f3"][k])
 		if a.y-A.altitude(s)>147:
 			color = Color("eef4f6")
+		if A.region_id!="val_sera":
+			color = Regional.slope_tint(s,k,side,color)
 		quad(previous,next,b,a,color,5.0 if k>=8 or a.y-A.altitude(s)>147 else (4.0 if k>=5 else 3.0))
 		previous = a
 		next = b
 
 func pine(s: float,x: float,h: float) -> void:
-	if J.blocks(s,x,3.4):
+	if (A.region_id=="val_sera" and J.blocks(s,x,3.4)) or (A.region_id!="val_sera" and Facilities.reserved(A.region_id,s,x,3.4)) or (A.region_id!="val_sera" and A.spur(s)>0 and absf(x-A.spur(s))<5.0):
 		return
 	var p := A.point(s,x)
 	solids.append([p,0.27])
@@ -134,8 +139,10 @@ func junction_paint(s: float,t: float,patches: Array) -> void:
 		ribbon(s,s+J.HALF,J.SIDE_LINE_X-0.18,J.SIDE_LINE_X+0.18,0.055,Color.WHITE)
 
 func build(id: int) -> void:
-	rng.seed = 4440+id
-	var patches := J.pavement() if id in [0,1] else []
+	var old_map: bool = A.region_id=="val_sera"
+	rng.seed = 4440+id+(0 if old_map else (1100 if A.region_id=="lago_bruma" else 2400))
+	var patches := J.pavement() if old_map and id in [0,1] else []
+	var tunnels: Array = [] if old_map else A.tunnel_span_list()
 	for s in range(id*200,id*200+200,5):
 		var t := s+5
 		var wet := A.wet(s)
@@ -160,25 +167,38 @@ func build(id: int) -> void:
 		if A.forecourt(s+2.5):
 			ribbon(s,t,4.5,27,-0.014,Color("817e76"),false,2.0)
 		# Dashed yield line on each departing gravel lane, not the main road.
-		if s==int(J.YIELD_LOW) or s==int(J.YIELD_HIGH):
+		if old_map and (s==int(J.YIELD_LOW) or s==int(J.YIELD_HIGH)):
 			var side := -1.0 if s==int(J.YIELD_LOW) else 1.0
 			for k in 4:
 				var base := side*(0.15+0.8*k)
 				ribbon(s,s+0.30,minf(base,base+side*0.48),maxf(base,base+side*0.48),0.052,Color.WHITE,true)
-		if s in [380,7600]:
+		if old_map and s in [380,7600]:
 			station(s)
 		if bridge:
-			for k in 6:
-				var side := 1 if k%2==0 else -1
-				var d := 7+int(absf(sin(s*1.37+k))*76)
-				ribbon(s,s+1.3,d*side,d*side+3,-8.94,Color("71aeb4"))
-			ribbon(s,t,-140,140,-9,Color("307d90"))
+			var basin_crossing: bool = not old_map and Regional.lake_bridge(s)
+			if basin_crossing:
+				Regional.append_inlet(self,s,t)
+			else:
+				for k in 6:
+					var side := 1 if k%2==0 else -1
+					var d := 7+int(absf(sin(s*1.37+k))*76)
+					ribbon(s,s+1.3,d*side,d*side+3,-8.94,Color("71aeb4"))
+				ribbon(s,t,-140,140,-9,Color("307d90"))
 			ribbon(s,t,-5.6,5.6,-0.22,Color("aaa9a0"))
 			if s%20==0:
-				box(s,0,-5.4,Vector3(6,10.5,2.4),Color("878b89"))
-		if s in [1540,8440]:
+				if basin_crossing:
+					var pier_height := A.altitude(s)-Regional.lake_level()+1.5
+					box(s,0,-0.22-pier_height*0.5,Vector3(6,pier_height,2.4),Color("878b89"))
+				else:
+					box(s,0,-5.4,Vector3(6,10.5,2.4),Color("878b89"))
+		if not old_map:
+			Regional.append_features(self,s,t)
+			for span in tunnels:
+				if s == int(span.x): portal(s, -1)
+				if s == int(span.y): portal(s, 1)
+		if old_map and s in [1540,8440]:
 			portal(s,-1)
-		if s in [1800,8760]:
+		if old_map and s in [1800,8760]:
 			portal(s,1)
 		if tunnel:
 			ribbon(s,t,-6.2,6.2,6.4,Color("383e44"))
@@ -187,7 +207,7 @@ func build(id: int) -> void:
 			if s%10==0:
 				landscape(s,s+10,side)
 			var x: float = side*4.18
-			if side<0 or (not J.mouth(s+2.5,2.5) and not A.forecourt(s) and not (0<A.spur(s) and A.spur(s)<9)):
+			if side<0 or ((not old_map or not J.mouth(s+2.5,2.5)) and not A.forecourt(s) and not (0<A.spur(s) and A.spur(s)<9)):
 				ribbon(s,t,x-0.07,x+0.07,0.016,Color("faf2d9"))
 			if wet:
 				ribbon(s,t,side*2-0.56,side*2+0.56,0.006,Color("435361"),false,1.0)
@@ -206,15 +226,16 @@ func build(id: int) -> void:
 					beam(A.point(s,side*5.64,1.6),A.point(t,side*5.64,1.6),0.1,0.19,Color("f9ae49"))
 					box(s,side*3.4,6.18,Vector3(0.31,0.15,2.5),Color("fff3c3"))
 				continue
-			if s%15==0 and (side<0 or (not J.mouth(s,2.0) and not A.forecourt(s) and A.spur(s)==0)):
+			if s%15==0 and (old_map or not Facilities.reserved(A.region_id,s,side*5.3,0.5)) and (side<0 or ((not old_map or not J.mouth(s,2.0)) and not A.forecourt(s) and A.spur(s)==0)):
 				box(s,side*5.3,0.43,Vector3(0.17,1.04,0.17),Color("faf4df"))
 				box(s,side*5.3,0.72,Vector3(0.19,0.2,0.19),Color("273237"))
 			if A.village(s):
 				if s%20==0:
 					var hx: float = side*rng.randf_range(14,19)
-					if J.blocks(s,hx,8.0):
+					if old_map and J.blocks(s,hx,8.0):
 						hx = 36.0
-					house(s,hx)
+					if old_map or (not Facilities.reserved(A.region_id,s,hx,8.0) and (A.spur(s)<=0 or absf(hx-A.spur(s))>10)):
+						house(s,hx)
 				continue
 			if A.forecourt(s) and side>0:
 				continue
@@ -222,5 +243,7 @@ func build(id: int) -> void:
 				pine(s,A.spur(s)+rng.randf_range(11,24),rng.randf_range(6,14))
 				if s%15==0:
 					pine(s,rng.randf_range(14,A.spur(s)-11),rng.randf_range(5,9))
-			if rng.randf()<0.59 and (side<0 or A.spur(s)==0):
+			if rng.randf()<(0.59 if old_map else (0.44 if A.region_id=="lago_bruma" else 0.21)) and (side<0 or A.spur(s)==0):
 				pine(s,side*rng.randf_range(11,28),rng.randf_range(5,14))
+	if not old_map:
+		Facilities.append_cell(self,A.region_id,id)
