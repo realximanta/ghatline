@@ -26,7 +26,7 @@ func finger(index: int, point: Vector2, down: bool, cancel := false) -> void:
 	root.push_input(e,true)
 
 func tap(id: String, index := 1, cancelled := false) -> void:
-	var point := at(id)
+	var point: Vector2 = touch.m4_menu.buttons.launch.get_global_rect().get_center() if id == "launch" and touch.m4_menu != null else at(id)
 	finger(index,point,true)
 	finger(index,point,false,cancelled)
 

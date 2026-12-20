@@ -26,6 +26,7 @@ var panel_state := false
 var m3_hud: RefCounted
 var m4_actions: RefCounted
 var m4_walk: RefCounted
+var m4_menu: Control
 var more_open := false
 var foot_state := false
 var _button_styles: Dictionary = {}
@@ -46,6 +47,9 @@ func _ready() -> void:
 		m4_actions = preload("res://android_m4_touch_actions.gd").new()
 		m4_walk = preload("res://android_m4_touch_walk.gd").new()
 		foot_state = bool(road.walker.on_foot)
+		m4_menu = preload("res://android_m4_menu.gd").new()
+		m4_menu.setup(road,self)
+		add_child(m4_menu)
 	settled = true
 
 func _save() -> void:
@@ -119,6 +123,7 @@ func layout() -> Dictionary:
 	var w := size.x / ui_scale()
 	var h := size.y / ui_scale()
 	if not road.driving:
+		if m4_menu != null: return {}
 		var x := (w - 306.0) * 0.5
 		var y := (h - (246.0 if legacy else 303.0)) * 0.5
 		return {
@@ -199,6 +204,10 @@ func drag_at(index: int, point: Vector2) -> bool:
 		m4_walk.drag(self,fingers[index],index,point)
 	elif fingers[index] == "wheel":
 		wheel_target = clampf((wheel_origin - point.x) / 59.0, -1.0, 1.0)
+	elif more_open and fingers[index] in ["fuel", "service", "horn"]:
+		var bounds: Rect2 = layout().get(fingers[index],Rect2())
+		if not bounds.has_point(point):
+			fingers[index] = "" # Sliding off ends the hold until a new press.
 	return true
 
 func release_at(index: int, point: Vector2, activate := true) -> bool:
@@ -288,6 +297,7 @@ func _draw() -> void:
 	var regions := layout()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * ui_scale())
 	if not road.driving:
+		if m4_menu != null: return
 		var center := size * (0.5 / ui_scale())
 		if not legacy:
 			center.y -= 28.5

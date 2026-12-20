@@ -17,7 +17,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var env := Environment.new()
-	env.sky = Sky.new()
+	var authored_sky := Sky.new()
+	env.sky = authored_sky
 	env.sky.sky_material = ProceduralSkyMaterial.new()
 	var sun := DirectionalLight3D.new()
 	var anchor := Node3D.new()
@@ -33,7 +34,7 @@ func _run() -> void:
 	root.add_child(art)
 	art.bind(env,anchor)
 	art.apply_weather(sim.snapshot())
-	check(env.sky.sky_material==art.plate_mat,"new sky drives environment")
+	check(env.sky==authored_sky and env.sky.sky_material==art.plate_mat,"original environment sky owns new sky material")
 	check(env.sky.radiance_size==Sky.RADIANCE_SIZE_32,"bounded radiance")
 	check(art.PLATE.get_width()==1024 and art.PLATE.get_height()==512,"photograph imported, not a missing/dummy asset")
 	check(art.plate_mat.get_shader_parameter("plate")==art.PLATE,"real plate bound")

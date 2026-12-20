@@ -312,6 +312,9 @@ func _apply_vehicle_identity(id: String) -> void:
 		mount.material_override = null
 		mount.basis = _m91_wheel_pose(i)
 	_replace_m91_coachwork(id)
+	if android_m4_enabled() and id == "kaveri":
+		preload("res://android_m3_car.gd").install(self)
+		preload("res://android_m4_car.gd").install(self)
 	kit.motor.stop()
 	kit.motor.stream = Tones.for_profile(id,stock_motor)
 	menu.vehicle_caption.text = "%s    /    %s    /    Keep right" % [vehicle_profile.display_name,Alps.region_title()]
@@ -551,7 +554,10 @@ func _ready() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
+	var driving_sky := Sky.new()
+	if android_m4_enabled():
+		driving_sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = driving_sky
 	var atmosphere := ProceduralSkyMaterial.new()
 	atmosphere.sky_top_color = Color("377cae")
 	atmosphere.sky_horizon_color = Color("e4ebdf")
@@ -735,6 +741,11 @@ func _setup_android_drive() -> void:
 	android_touch = preload("res://android_touch.gd").new()
 	android_touch.road = self
 	layer.add_child(android_touch)
+	if android_m4_enabled():
+		var guide := preload("res://android_m4_navigation.gd").new()
+		guide.name = "MobileNavigation"
+		guide.setup(self,android_touch)
+		android_touch.add_child(guide)
 	if android_m3_enabled():
 		android_atmosphere = preload("res://android_m4_atmosphere.gd").new() if android_m4_enabled() else preload("res://android_m3_atmosphere.gd").new()
 		add_child(android_atmosphere)
@@ -748,6 +759,8 @@ func _setup_android_drive() -> void:
 		android_sound = preload("res://android_sound.gd").new()
 		add_child(android_sound)
 		apply_android_graphics(android_touch.quality)
+	if android_m4_enabled():
+		preload("res://android_m4_world_options.gd").restore(self)
 	if OS.has_feature("android"):
 		Engine.max_fps = 30
 
@@ -761,6 +774,8 @@ func apply_android_graphics(choice: int) -> void:
 	if not android_drive or android_sun == null:
 		return
 	android_quality = clampi(choice, 0, ANDROID_SIZES.size()-1)
+	if android_m4_enabled():
+		precipitation.budget = preload("res://android_m4_world_options.gd").particle_budget(android_quality)
 	get_window().content_scale_size = ANDROID_SIZES[android_quality]
 	# The full logical viewport scales independent of the control layout.
 	if android_atmosphere != null:
@@ -1353,7 +1368,7 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
-	mode_hud.visible = mode_id != "free_roam" and driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
+	mode_hud.visible = not android_m4_enabled() and mode_id != "free_roam" and driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
 	if mode_hud.visible:
 		mode_hud.text = career.summary() if mode_id == "career" else (school.hud_text() if mode_id == "driving_school" else objectives.summary())
 		if mode_id in ["road_trip","off_road"] and not trip_store.warning.is_empty():

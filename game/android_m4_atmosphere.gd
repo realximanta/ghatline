@@ -13,14 +13,15 @@ var quality := -1
 func bind(env: Environment, anchor: Node3D) -> void:
 	super.bind(env, anchor)
 	_proc = env.sky.sky_material as ProceduralSkyMaterial
-	var sky := Sky.new()
+	# Reuse the sky already owned by Environment. Replacing a sky while it is
+	# waiting for its first GLES render can orphan its queued radiance allocations.
+	var sky: Sky = env.sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	plate_mat = ShaderMaterial.new()
 	plate_mat.shader = SKY_SHADER
 	plate_mat.set_shader_parameter("plate", PLATE)
 	sky.sky_material = plate_mat
-	env.sky = sky
 	for i in bands.size():
 		bands[i].mesh = _relief(242.0 + 52.0 * i, i)
 		bands[i].name = "AlpineRelief%d" % i

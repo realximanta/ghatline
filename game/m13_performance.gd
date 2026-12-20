@@ -198,7 +198,8 @@ func set_preset(choice:int, save:bool=true) -> void:
 func _apply_level(value:int) -> void:
 	level=clampi(value,0,SCALES.size()-1)
 	get_viewport().scaling_3d_scale=SCALES[level]
-	_scene.precipitation.budget=WEATHER[level]
+	_scene.precipitation.budget = (preload("res://android_m4_world_options.gd").particle_budget(_scene.android_quality)
+		if _scene.has_method("android_m4_enabled") and _scene.android_m4_enabled() else WEATHER[level])
 
 ## Only sustained misses change quality. Twice as much headroom is required
 ## before upscaling; VSync capped at 30 never oscillates around 33.3 ms.

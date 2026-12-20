@@ -77,6 +77,19 @@ jobs:
           grep -Ex 'GHATLINE_ANDROID_M4_CAR_OK .+' android-m4-car.log
           grep -Fx 'GHATLINE_ANDROID_M4_AUDIO_OK 21' android-m4-audio.log
           grep -Fx 'GHATLINE_ANDROID_M4_SKY 14 checks; 0 failures' android-m4-atmosphere.log
+          for suite in touch_shell touch_walk actions garage modes menu world_options navigation open_world; do
+            XDG_DATA_HOME="$RUNNER_TEMP/android-m4-$suite" timeout 100 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m4_${suite}_test.gd" -- --android-m4 2>&1 | tee "android-m4-$suite.log"
+            if grep -E '^(SCRIPT ERROR|ERROR):' "android-m4-$suite.log"; then exit 1; fi
+          done
+          grep -Ex 'GHATLINE_ANDROID_M4_TOUCH_SHELL_OK [1-9][0-9]*' android-m4-touch_shell.log
+          grep -Fx 'GHATLINE_ANDROID_M4_WALK_OK 39' android-m4-touch_walk.log
+          grep -Fx 'GHATLINE_ANDROID_M4_ACTIONS_OK 20' android-m4-actions.log
+          grep -Fx 'GHATLINE_ANDROID_M4_GARAGE_OK 25 checks; 0 failures' android-m4-garage.log
+          grep -Fx 'GHATLINE_ANDROID_M4_MODES_OK 26' android-m4-modes.log
+          grep -Ex 'GHATLINE_ANDROID_M4_MENU_OK [1-9][0-9]*' android-m4-menu.log
+          grep -Fx 'GHATLINE_ANDROID_M4_WORLD_OPTIONS_OK 22' android-m4-world_options.log
+          grep -Fx 'GHATLINE_ANDROID_M4_NAV_OK 28 checks, 0 failures' android-m4-navigation.log
+          grep -Fx 'GHATLINE_ANDROID_M4_OPEN_WORLD_OK 15' android-m4-open_world.log
           python3 tools/m14_audit.py --source-only
           python3 tools/m14_audit_test.py
           timeout 60 godot --headless --path game --fixed-fps 60 -- --smoke 2>&1 | tee desktop-test.log
