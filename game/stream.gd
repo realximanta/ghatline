@@ -20,6 +20,7 @@ var last_upload_count := 0
 var target := []
 var built := 0
 var settled_skips := 0
+var mobile_surface_detail := false
 
 func _init() -> void:
 	material.vertex_color_use_as_albedo = true
@@ -124,10 +125,10 @@ func load_at(s: float,direction := 1,instant := false) -> void:
 			break
 		var data := Cell.new()
 		if instant:
-			data.build(key)
+			data.build(key,mobile_surface_detail)
 			install(key,data)
 		else:
-			pending[key] = [WorkerThreadPool.add_task(data.build.bind(key)),data]
+			pending[key] = [WorkerThreadPool.add_task(data.build.bind(key,mobile_surface_detail)),data]
 			peak_jobs = maxi(peak_jobs,pending.size())
 
 func _exit_tree() -> void:

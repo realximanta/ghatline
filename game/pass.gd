@@ -111,9 +111,11 @@ var driving := false
 var android_touch: Control
 var android_sound: Node
 var android_sun: DirectionalLight3D
+var android_environment: Environment
+var android_atmosphere: Node3D
 var android_quality := 1
 const ANDROID_SIZES := [Vector2i(800,360),Vector2i(1040,468),Vector2i(1280,576)]
-var android_drive := OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m1")
+var android_drive := OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m1") or OS.get_cmdline_user_args().has("--android-m3")
 var capture := OS.get_cmdline_user_args().has("--capture")
 var smoke := OS.get_cmdline_user_args().has("--smoke")
 
@@ -563,6 +565,7 @@ func _ready() -> void:
 	add_child(sun)
 	if android_drive:
 		android_sun = sun
+		android_environment = env
 	weather_sky.bind(env,sun)
 	add_child(precipitation)
 	add_child(weather_audio)
@@ -584,6 +587,8 @@ func _ready() -> void:
 	status_mechanical.add_theme_font_size_override("font_size",13)
 	status_mechanical.add_theme_constant_override("outline_size",6)
 	status_mechanical.modulate = Color("fcefca")
+	if android_m3_enabled():
+		preload("res://android_m3_world.gd").attach(terrain)
 	terrain.load_at(0,1,true)
 	build_car()
 	foot_camera.fov = 68.0
@@ -713,7 +718,7 @@ func _setup_android_drive() -> void:
 	enforcement.enabled = false
 	precipitation.set_enabled(false)
 	weather.set_preset("Clear",true)
-	weather.set_hour(15.0)
+	weather.set_hour(16.5 if OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m3") else 15.0)
 	weather.set_day_length(0.0)
 	_refresh_climate()
 	var layer := CanvasLayer.new()
@@ -722,6 +727,11 @@ func _setup_android_drive() -> void:
 	android_touch = preload("res://android_touch.gd").new()
 	android_touch.road = self
 	layer.add_child(android_touch)
+	if android_m3_enabled():
+		android_atmosphere = preload("res://android_m3_atmosphere.gd").new()
+		add_child(android_atmosphere)
+		android_atmosphere.bind(android_environment, body)
+		preload("res://android_m3_car.gd").install(self)
 	if not OS.get_cmdline_user_args().has("--android-legacy-m1"):
 		kit.use_stock_motor = false
 		android_sound = preload("res://android_sound.gd").new()
@@ -730,12 +740,17 @@ func _setup_android_drive() -> void:
 	if OS.has_feature("android"):
 		Engine.max_fps = 30
 
+func android_m3_enabled() -> bool:
+	return OS.get_cmdline_user_args().has("--android-m3") or OS.has_feature("android")
+
 func apply_android_graphics(choice: int) -> void:
 	if not android_drive or android_sun == null:
 		return
 	android_quality = clampi(choice, 0, ANDROID_SIZES.size()-1)
 	get_window().content_scale_size = ANDROID_SIZES[android_quality]
 	# The full logical viewport scales independent of the control layout.
+	if android_atmosphere != null:
+		android_atmosphere.set_tier(android_quality)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if android_quality == 2 else Viewport.MSAA_DISABLED
 	android_sun.shadow_enabled = android_quality > 0
 	android_sun.directional_shadow_max_distance = 44.0 if android_quality == 1 else 72.0
