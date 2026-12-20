@@ -23,6 +23,7 @@ var wheel_target := 0.0
 var steering := 0.0
 var settled := false
 var panel_state := false
+var m3_hud: RefCounted
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -34,6 +35,8 @@ func _ready() -> void:
 		quality = clampi(int(cfg.get_value("drive", "quality", 1)), 0, 2)
 		sound_level = clampf(float(cfg.get_value("drive", "sound_level", 1.0)), 0.0, 1.0)
 	panel_state = road.driving
+	if not legacy and road.has_method("android_m3_enabled") and road.android_m3_enabled():
+		m3_hud = preload("res://android_m3_hud.gd").new()
 	settled = true
 
 func _save() -> void:
@@ -112,6 +115,9 @@ func layout() -> Dictionary:
 		"gas": Rect2(w - 104, h - 107, 84, 87),
 		"brake": Rect2(w - 194, h - 96, 75, 76),
 	}
+	if m3_hud != null:
+		# Keep the lamp row clear of the cluster on narrow landscape viewports.
+		regions["lights"] = Rect2(w - 304, 15, 66, 42) if w >= 506.0 else Rect2(w - 82, 62, 66, 42)
 	if steering_mode == 0:
 		regions["wheel"] = Rect2(22, h - 161, 138, 138)
 	else:
@@ -174,6 +180,7 @@ func release_at(index: int, point: Vector2, activate := true) -> bool:
 			road.handle(KEY_ESCAPE)
 		"camera": road.handle(KEY_C)
 		"reset": road.handle(KEY_R)
+		"lights": road.handle(KEY_L)
 		"ignition": road.handle(KEY_K if road.sim.running else KEY_I)
 		"upshift": road.handle(KEY_E)
 		"downshift": road.handle(KEY_Q)
@@ -227,6 +234,9 @@ func _draw() -> void:
 		if not legacy:
 			_button(regions.quality, ["Eco", "Balanced", "Detail"][quality], _held("quality"))
 			_button(regions.sound, "Sound: " + ("Full" if sound_level > 0.8 else ("Soft" if sound_level > 0.0 else "Off")), _held("sound"))
+		return
+	if m3_hud != null:
+		m3_hud.paint(self, regions)
 		return
 	draw_rect(Rect2(15, 15, 174, 54), INK)
 	var speed := roundi(absf(road.sim.speed) * 3.6)

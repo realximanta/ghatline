@@ -20,3 +20,8 @@
 - M1 completed its physical playtest per owner report. The M2 branch is stacked directly on tested M1; the Windows release stays unchanged.
 - Adds speed-sensitive progressive touch steering and ramped pedals, three phone graphics presets in the original Compatibility renderer, late-afternoon lighting, and original RPM/load/surface audio. No network permission or release signing key.
 - Continue with the Android playtest workflow and the phone acceptance steps in `docs/testing/android-m2.md`. CI simulation is not Mali performance or speaker quality evidence. Await explicit merge/publish approval.
+
+## Android M3 — visual fidelity
+- The M2 physical test passed per owner. PR #26's Android CI passed; its independently failing Windows package audit lacked the documented Android SVG. The fix pins that exact file and keeps the strict audit.
+- M3 is a separate draft based on Android M2. It keeps the M2 touch profile and audio, adds a mobile-only scene/HUD pass, and uses a separate package ID so the owner can compare M2 and M3 side by side.
+- Run Android Playtest CI and use docs/testing/android-m3.md for the physical gate. Do not merge or publish without approval.

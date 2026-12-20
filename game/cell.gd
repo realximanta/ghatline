@@ -1,4 +1,6 @@
 extends RefCounted
+const AndroidWorld = preload("res://android_m3_world.gd")
+var mobile_surface_detail := false
 const A = preload("res://alps.gd")
 const J = preload("res://junction_layout.gd")
 const Regional = preload("res://m11_scenery.gd")
@@ -31,7 +33,17 @@ func quad(a: Vector3,b: Vector3,c: Vector3,d: Vector3,tint: Color,kind: float = 
 func ribbon(s: float,t: float,l: float,r: float,h: float,color: Color,branch := false,kind: float = 0.0) -> void:
 	var u := A.spur(s) if branch else 0.0
 	var v := A.spur(t) if branch else 0.0
-	quad(A.point(s,l+u,h),A.point(t,l+v,h),A.point(t,r+v,h),A.point(s,r+u,h),color,kind)
+	var first := material_kinds.size()
+	# Surface 10 is roadway paint; bright architecture/signs are never worn.
+	var painted := mobile_surface_detail and kind == 0.0 and h > 0.0 and h < 0.07 and color.r > 0.8
+	quad(A.point(s,l+u,h),A.point(t,l+v,h),A.point(t,r+v,h),A.point(s,r+u,h),color,10.0 if painted else kind)
+	if mobile_surface_detail and kind == 1.0:
+		# Signed cross-road distance allows uneven gravel to feather into asphalt
+		# on the main carriageway, not on forecourt/junction patches.
+		var seam_eligible := not branch and maxf(absf(l),absf(r)) <= 4.65
+		if seam_eligible:
+			for j in 6:
+				material_kinds[first+j].y = l if j in [0,1,3] else r
 
 func box(s: float,x: float,y: float,size: Vector3,tint: Color,tilt := 0.0) -> void:
 	var base := Basis(Vector3.UP,s/A.R)*Basis(Vector3.FORWARD,tilt)
@@ -143,7 +155,8 @@ func junction_paint(s: float,t: float,patches: Array) -> void:
 	if s==J.SIGNAL_S or s==J.STOP_S:
 		ribbon(s,s+J.HALF,J.SIDE_LINE_X-0.18,J.SIDE_LINE_X+0.18,0.055,Color.WHITE)
 
-func build(id: int) -> void:
+func build(id: int, mobile_art := false) -> void:
+	mobile_surface_detail = mobile_art
 	var old_map: bool = A.region_id=="val_sera"
 	rng.seed = 4440+id+(0 if old_map else (1100 if A.region_id=="lago_bruma" else 2400))
 	var patches := J.pavement() if old_map and id in [0,1] else []
@@ -254,3 +267,5 @@ func build(id: int) -> void:
 				pine(s,side*rng.randf_range(11,28),rng.randf_range(5,14))
 	if not old_map:
 		Facilities.append_cell(self,A.region_id,id)
+	if mobile_art:
+		AndroidWorld.decorate(self,id)

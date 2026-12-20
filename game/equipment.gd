@@ -12,6 +12,7 @@ var odometer := 0.0
 var beam := SpotLight3D.new()
 var indicators := []
 var use_stock_motor := true
+var mobile_lamp_emission := false
 var motor := AudioStreamPlayer3D.new()
 var horn := AudioStreamPlayer3D.new()
 var lamps := []
@@ -156,6 +157,11 @@ func update(dt: float, sim, brake: float, honking: bool) -> void:
 			lamps[i].albedo_color = Color("fff3c9") if lights>0 else Color("647477")
 		else:
 			lamps[i].albedo_color = Color("ff2712") if brake>0 else Color("be1910" if lights>0 else "611716")
+		if mobile_lamp_emission:
+			var rear := i % 2 != 0
+			lamps[i].emission_enabled = (lights > 0 or brake > 0.0) if rear else lights > 0
+			lamps[i].emission = lamps[i].albedo_color
+			lamps[i].emission_energy_multiplier = (1.65 if brake > 0.0 else 0.32) if rear else (1.25 if lights == 2 else 0.75)
 	beam.visible = lights>0
 	beam.spot_range = 56 if lights==2 else 26
 	beam.spot_angle = 23 if lights==2 else 36

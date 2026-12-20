@@ -3,6 +3,9 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 // One 128² packed linear data texture, not an albedo texture. Fixed budget: no
 // loops, screen reads, normal maps, extra surfaces or transparencies.
+uniform bool mobile_surface_detail = false;
+varying float signed_road_x;
+varying float slope_up;
 uniform sampler2D surface_field : repeat_enable, filter_linear_mipmap;
 // These affect rendering only; road grip runs in the vehicle simulation.
 uniform float scenic_wetness : hint_range(0.0,1.0) = 0.0;
@@ -22,6 +25,8 @@ void vertex() {
 	world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	kind = UV2.x;
 	vec3 wn = MODEL_NORMAL_MATRIX * NORMAL;
+	signed_road_x = UV2.y;
+	slope_up = abs(normalize(wn).y);
 	course_axis = (abs(wn.x)+abs(wn.z) < 0.05) ? vec2(1.0,0.0) : normalize(vec2(-wn.z,wn.x));
 }
 
@@ -46,6 +51,18 @@ void fragment() {
 			tint *= mix(vec3(1.0),vec3(0.58,0.70,0.77),damp);
 			rough = mix(0.84,0.31,damp);
 			shine += damp * 0.26;
+			if (mobile_surface_detail) {
+				// Shallow aggregate relief. Both offset samples use the existing
+				// 128px mipmapped packed data tile, not another texture or pass.
+				vec2 texel = vec2(1.0/128.0,0.0);
+				float gx = texture(surface_field, p*0.74 + texel).r - chip.r;
+				float gz = texture(surface_field, p*0.74 + texel.yx).r - chip.r;
+				NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(-gx,0.0,-gz)*0.18);
+				float crack = (1.0-smoothstep(0.008,0.026,abs(broad-0.49))) * smoothstep(0.50,0.70,chip.g);
+				float edge = smoothstep(4.26,4.64,abs(signed_road_x) + (broad-0.5)*0.45);
+				tint = mix(tint*(1.0-0.20*crack),vec3(0.38,0.33,0.25)*(0.65+0.42*chip.b),edge*0.85);
+				rough = clamp(rough + (chip.g-0.5)*0.15 + edge*0.07,0.18,1.0);
+			}
 		} else if (kind < 2.5) {
 			vec4 grit = texture(surface_field, oblique * 0.72);
 			tint *= 0.68 + grit.b*0.40 + grit.r*0.19 + broad*0.13;
@@ -57,6 +74,12 @@ void fragment() {
 			tint *= 0.82 + 0.33*grass.a + 0.13*grass.g;
 			float gild = smoothstep(0.42,0.79,0.81*broad+0.19*grass.b);
 			tint *= mix(vec3(0.85,0.94,0.94),vec3(1.11,1.06,0.82),gild);
+			if (mobile_surface_detail) {
+				// Local slope plus irregular broad noise dissolves horizontal
+				// grass/stone bands without another triplanar sample.
+				float exposure = smoothstep(0.14,0.47,1.0-slope_up + (broad-0.48)*0.30);
+				tint = mix(tint,vec3(0.47,0.45,0.39)*(0.61+grass.b*0.64),exposure*0.83);
+			}
 			float powder = scenic_snow * smoothstep(0.27,0.80,broad*0.64+grass.a*0.36);
 			tint = mix(tint,vec3(0.71,0.78,0.81),powder*0.65);
 		} else if (kind < 4.5) {
@@ -73,6 +96,12 @@ void fragment() {
 			float crest = smoothstep(0.28,0.74,drift.g*0.57+broad*0.43);
 			tint *= mix(vec3(0.77,0.83,0.90),vec3(1.02,1.01,0.98),crest);
 			rough = 0.9;
+		} else if (kind > 9.5) {
+			// Only ribbons marked as road paint opt in; signals stay readable.
+			float paint = texture(surface_field,p*0.89).r;
+			float chipout = smoothstep(0.64,0.84,paint*0.76+broad*0.24);
+			tint *= 0.92 - 0.53*chipout;
+			rough = 0.84;
 		} else if (kind > 8.5) {
 			// Opaque lake and river. One packed texture lookup with slow
 			// advected wavelets; no reflections buffer or extra draw pass.
