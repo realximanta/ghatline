@@ -33,6 +33,7 @@ while IFS= read -r -d '' file; do
     game/visual/ground_material.gd.uid|game/visual/alpine_trees.gd.uid|game/visual/alpine_houses.gd.uid|game/visual/ground.gdshader.uid|\
     game/visual/surface_tile.png|game/visual/surface_tile.png.import|\
     game/visual/alpine_cirrus.png|game/visual/alpine_cirrus.png.import|game/visual/source/bake_cirrus.py) ;;
+    game/android_icon.svg|game/android_icon.svg.import) ;;
     game/visual/*) echo "Unreviewed M6.1 visual asset: $file" >&2; exit 1 ;;
     *.gd|*.uid|*.tscn|game/project.godot|game/export_presets.cfg) ;;
     *) echo "Unreviewed game file: $file" >&2; exit 1 ;;

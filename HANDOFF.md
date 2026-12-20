@@ -13,3 +13,5 @@
 - Next gate: inspect the signed ARM64 APK produced by CI and obtain the owner's touchscreen/performance report. Do not merge or publish this Android playtest without approval.
 
 - First CI run 50601605540 passed both driving checks and SDK setup; Android export required the explicit ETC2/ASTC import setting, now enabled. Repeat the full export and Windows regression checks on this revision.
+
+- CI exported and signed the first ARM64 APK, but the log gate correctly rejected missing launcher art. Added the original mountain icon before repeating Android verification.
