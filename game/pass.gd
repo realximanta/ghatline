@@ -108,6 +108,8 @@ var menu := preload("res://menu.gd").new()
 var hud := PanelContainer.new()
 var wheel := MeshInstance3D.new()
 var driving := false
+var android_touch: Control
+var android_drive := OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m1")
 var capture := OS.get_cmdline_user_args().has("--capture")
 var smoke := OS.get_cmdline_user_args().has("--smoke")
 
@@ -693,8 +695,29 @@ func _ready() -> void:
 	accessible.bind(self,menu.access_options)
 	_preview_mode(0)
 	hud.hide()
+	if android_drive:
+		_setup_android_drive()
 	if smoke:
 		start()
+
+func _setup_android_drive() -> void:
+	# Keep this single-route test independent of the desktop menu and renderer.
+	menu.hide()
+	set_traffic_density(0)
+	enforcement.enabled = false
+	precipitation.set_enabled(false)
+	weather.set_preset("Clear",true)
+	weather.set_hour(12.0)
+	weather.set_day_length(0.0)
+	_refresh_climate()
+	var layer := CanvasLayer.new()
+	layer.layer = 15
+	add_child(layer)
+	android_touch = preload("res://android_touch.gd").new()
+	android_touch.road = self
+	layer.add_child(android_touch)
+	if OS.has_feature("android"):
+		Engine.max_fps = 30
 
 func _weather_index(settings: ConfigFile, key: String, last: int, fallback: int) -> int:
 	var v: Variant = settings.get_value("weather", key, fallback)
@@ -940,7 +963,8 @@ func start() -> void:
 			return
 		_activate_mode(candidate,itinerary)
 	menu.hide()
-	hud.show()
+	if not android_drive:
+		hud.show()
 	driving = true
 	if walker.on_foot and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1009,9 +1033,11 @@ func handle(code: int) -> void:
 			_pause_weather()
 			cluster.hide()
 			_save_mode()
-			menu.show()
+			if not android_drive:
+				menu.show()
 			menu.launch.text = "Resume drive     →"
-			menu.launch.grab_focus()
+			if not android_drive:
+				menu.launch.grab_focus()
 		else:
 			start()
 		return
@@ -1144,6 +1170,12 @@ func _physics_process(dt: float) -> void:
 			rig_feedback.tick(dt,true,rig.steering_device(),-float(hw.steer),sim.speed,sim.grip,0.8 if sim.surface in ["Gravel","Grass"] else 0.12)
 			rig_armed=rig_feedback.active
 			if str(rig_feedback.status)!=previous_status: _vehicle_note(str(rig_feedback.status))
+	if android_touch != null and not walker.on_foot:
+		var touch: Vector3 = android_touch.sample(dt)
+		drive = maxf(drive, touch.x)
+		brake = maxf(brake, touch.y)
+		if absf(touch.z) > 0.001:
+			steer = touch.z
 	if walker.on_foot:
 		drive = 0.0
 		brake = 1.0
@@ -1270,7 +1302,7 @@ func _process(delta: float) -> void:
 			walk_hud.text += "\n" + offer
 		if walk_notice_time > 0.0 and not walk_notice.is_empty():
 			walk_hud.text += "\n" + walk_notice
-	status_mechanical.visible = driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
+	status_mechanical.visible = not android_drive and driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
 	if status_mechanical.visible:
 		var other := "  |  Ford %.2f m" % ford.water_depth if ford.water_depth > 0.02 else ""
 		status_mechanical.text = "Coolant %.0f°C  •  Battery %.0f%%  •  %s%s" % [mechanical.coolant_c,mechanical.battery_soc*100.0,tyres.summary(),other]
@@ -1280,18 +1312,18 @@ func _process(delta: float) -> void:
 			status_mechanical.text += "\n" + service_notice
 		elif nav.near_pump and not sim.running:
 			status_mechanical.text += "\nHold Y to service  •  Hold F to refuel"
-	road_hud.visible = driving and not walker.on_foot and remap < 0 and nav.mode != 1
+	road_hud.visible = not android_drive and driving and not walker.on_foot and remap < 0 and nav.mode != 1
 	if road_hud.visible:
 		# Reserve the upper-left for instruments in cockpit; otherwise leave the
 		# existing driving telemetry at the top and show rules below the road.
 		var uv := get_viewport().get_visible_rect().size
 		road_hud.position = Vector2(14, 14 if cockpit else maxf(14.0, uv.y - maxf(76.0,road_hud.size.y + 12.0)))
-	nav.visible = driving and not walker.on_foot and remap<0
+	nav.visible = not android_drive and driving and not walker.on_foot and remap<0
 	if nav.visible:
 		nav.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
 		nav.queue_redraw()
-	cluster.visible = cockpit and driving and not walker.on_foot and remap<0 and nav.mode!=1
-	hud.visible = driving and not walker.on_foot and not cluster.visible and (nav.mode!=1 or remap>=0)
+	cluster.visible = not android_drive and cockpit and driving and not walker.on_foot and remap<0 and nav.mode!=1
+	hud.visible = not android_drive and driving and not walker.on_foot and not cluster.visible and (nav.mode!=1 or remap>=0)
 	if cluster.visible:
 		cluster.scale = get_viewport().get_visible_rect().size/Vector2(854,480)
 		if DisplayServer.get_name()!="headless":

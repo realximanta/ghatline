@@ -1,0 +1,110 @@
+name: Android playtest
+on:
+  pull_request:
+    branches: [main]
+    paths: ['game/**', 'tools/android_m1_test.gd', '.github/workflows/android-playtest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    name: Touch driving tests and signed ARM64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ghatline-android
+          key: godot-4.8-stable-android-v1
+      - name: Install the Godot Android template
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="$HOME/.cache/ghatline-android"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          mkdir -p "$cache" "$HOME/.local/share/godot/export_templates/4.8.stable"
+          if [ ! -x "$cache/godot" ] || [ ! -s "$cache/templates/android_debug.apk" ]; then
+            temp=$(mktemp -d)
+            trap 'rm -rf "$temp"' EXIT
+            (
+              cd "$temp"
+              curl -fsSL --retry 2 "$base/SHA512-SUMS.txt" -o sums
+              for file in Godot_v4.8-stable_{linux.x86_64.zip,export_templates.tpz}; do
+                curl -fsSL --retry 2 "$base/$file" -o "$file"
+                grep -F "$file" sums | sha512sum -c -
+              done
+              unzip -oq Godot_v4.8-stable_linux.x86_64.zip
+              unzip -oq Godot_v4.8-stable_export_templates.tpz 'templates/android_debug.apk'
+              install -m 755 Godot_v4.8-stable_linux.x86_64 "$cache/godot"
+              mkdir -p "$cache/templates"
+              install -m 644 templates/android_debug.apk "$cache/templates/android_debug.apk"
+            )
+          fi
+          cp "$cache/templates/android_debug.apk" "$HOME/.local/share/godot/export_templates/4.8.stable/"
+          "$cache/godot" --version | grep '^4.8.stable'
+          echo "$cache" >> "$GITHUB_PATH"
+      - name: Test touch and desktop entry points
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path game --import 2>&1 | tee import.log
+          ! grep -E '^(SCRIPT ERROR|ERROR):' import.log
+          timeout 90 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m1_test.gd" -- --android-m1 2>&1 | tee android-test.log
+          grep -Fx 'GHATLINE_ANDROID_M1_OK 16' android-test.log
+          ! grep -E '^(SCRIPT ERROR|ERROR):' android-test.log
+          timeout 60 godot --headless --path game --fixed-fps 60 -- --smoke 2>&1 | tee desktop-test.log
+          grep -E '^GHATLINE_SMOKE ' desktop-test.log
+          ! grep -E '^(SCRIPT ERROR|ERROR):' desktop-test.log
+      - name: Install SDK tools and generate an ephemeral debug key
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'build-tools;36.1.0' 'platforms;android-36'
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$sdk"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+          key="$RUNNER_TEMP/ghatline-debug.keystore"
+          keytool -genkeypair -noprompt -keystore "$key" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 90 -dname 'CN=GHATLINE Android playtest'
+          {
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$key"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+      - name: Export and validate the exact APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$PWD/out/android"
+          mkdir -p "$out"
+          apk="$out/GHATLINE-Android-M1-arm64.apk"
+          godot --headless --path game --export-debug 'Android Playtest' "$apk" 2>&1 | tee android-export.log
+          ! grep -E '^(SCRIPT ERROR|ERROR):' android-export.log
+          test -s "$apk"
+          tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.1.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$out/APK-info.txt"
+          grep -F "package: name='io.github.realximanta.ghatline.playtest'" "$out/APK-info.txt"
+          grep -Fx "native-code: 'arm64-v8a'" "$out/APK-info.txt"
+          ! grep -F 'android.permission.INTERNET' "$out/APK-info.txt"
+          printf 'Source commit: %s\n' "$(git rev-parse HEAD)" >> "$out/APK-info.txt"
+          (cd "$out" && sha256sum GHATLINE-Android-M1-arm64.apk > SHA256SUMS.txt)
+          cp docs/testing/android-m1.md "$out/PLAYTEST.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-Android-M1-arm64
+          path: out/android/
+          compression-level: 0
+          if-no-files-found: error

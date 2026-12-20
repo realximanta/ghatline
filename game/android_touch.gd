@@ -1,0 +1,210 @@
+extends Control
+## Android M1: a touch-only presentation/input layer; the existing car solver
+## still receives ordinary throttle, brake and left-positive steering values.
+const SETTINGS := "user://android-touch.cfg"
+const SENSITIVITY := [0.70, 1.0, 1.40]
+const TINT := Color("d4eea0")
+const INK := Color("071917e6")
+const TEXT := Color("fff5e4")
+const SUB := Color("c0d4cd")
+
+var road: Node3D
+var steering_mode := 0
+var sensitivity := 1
+var fingers := {}
+var wheel_origin := 0.0
+var wheel_target := 0.0
+var steering := 0.0
+var settled := false
+var panel_state := false
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) == OK:
+		steering_mode = clampi(int(cfg.get_value("drive", "steering_mode", 0)), 0, 1)
+		sensitivity = clampi(int(cfg.get_value("drive", "sensitivity", 1)), 0, 2)
+	panel_state = road.driving
+	settled = true
+
+func _save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("drive", "steering_mode", steering_mode)
+	cfg.set_value("drive", "sensitivity", sensitivity)
+	cfg.save(SETTINGS)
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
+		clear_inputs()
+		if settled and road.driving:
+			road.handle(KEY_ESCAPE)
+
+func clear_inputs() -> void:
+	fingers.clear()
+	wheel_origin = 0.0
+	wheel_target = 0.0
+	steering = 0.0
+
+func _process(_dt: float) -> void:
+	if road.driving != panel_state:
+		clear_inputs()
+		panel_state = road.driving
+	queue_redraw()
+
+func sample(dt: float) -> Vector3:
+	var left := float(_held("left"))
+	var right := float(_held("right"))
+	var desired := wheel_target if steering_mode == 0 else left - right
+	steering = move_toward(steering, clampf(desired * float(SENSITIVITY[sensitivity]), -1.0, 1.0), dt * 6.0)
+	var brake := float(_held("brake"))
+	return Vector3(float(_held("gas")) if brake == 0.0 else 0.0, brake, steering)
+
+func _held(action: String) -> bool:
+	return fingers.values().has(action)
+
+func layout() -> Dictionary:
+	var w := size.x
+	var h := size.y
+	if not road.driving:
+		var x := (w - 306.0) * 0.5
+		var y := (h - 246.0) * 0.5
+		return {
+			"launch": Rect2(x + 16, y + 82, 274, 49),
+			"mode": Rect2(x + 16, y + 141, 274, 42),
+			"sensitivity": Rect2(x + 16, y + 192, 274, 42),
+		}
+	var regions := {
+		"pause": Rect2(w - 82, 15, 66, 42),
+		"camera": Rect2(w - 156, 15, 66, 42),
+		"reset": Rect2(w - 230, 15, 66, 42),
+		"ignition": Rect2(w - 104, h - 166, 84, 44),
+		"upshift": Rect2(w - 194, h - 144, 35, 40),
+		"downshift": Rect2(w - 154, h - 144, 35, 40),
+		"gas": Rect2(w - 104, h - 107, 84, 87),
+		"brake": Rect2(w - 194, h - 96, 75, 76),
+	}
+	if steering_mode == 0:
+		regions["wheel"] = Rect2(22, h - 161, 138, 138)
+	else:
+		regions["left"] = Rect2(22, h - 100, 68, 75)
+		regions["right"] = Rect2(101, h - 100, 68, 75)
+	return regions
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled:
+			if press_at(event.index, event.position):
+				get_viewport().set_input_as_handled()
+		elif release_at(event.index, event.position, not event.canceled):
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag and drag_at(event.index, event.position):
+		get_viewport().set_input_as_handled()
+
+func press_at(index: int, point: Vector2) -> bool:
+	if fingers.has(index):
+		return true
+	var regions := layout()
+	for id: String in regions:
+		var rect: Rect2 = regions[id]
+		if not rect.has_point(point):
+			continue
+		if id == "wheel":
+			if _held("wheel"):
+				return true
+			wheel_origin = point.x
+		fingers[index] = id
+		return true
+	return false
+
+func drag_at(index: int, point: Vector2) -> bool:
+	if not fingers.has(index):
+		return false
+	if fingers[index] == "wheel":
+		wheel_target = clampf((wheel_origin - point.x) / 59.0, -1.0, 1.0)
+	return true
+
+func release_at(index: int, point: Vector2, activate := true) -> bool:
+	if not fingers.has(index):
+		return false
+	var action: String = fingers[index]
+	fingers.erase(index)
+	if action == "wheel":
+		wheel_target = 0.0
+		return true
+	var regions := layout()
+	if not activate or not regions.has(action) or not regions[action].has_point(point):
+		return true
+	match action:
+		"launch":
+			road.start()
+			if not road.sim.running and road.kit.crank <= 0.0:
+				road.handle(KEY_I)
+			clear_inputs()
+		"pause":
+			clear_inputs()
+			road.handle(KEY_ESCAPE)
+		"camera": road.handle(KEY_C)
+		"reset": road.handle(KEY_R)
+		"ignition": road.handle(KEY_K if road.sim.running else KEY_I)
+		"upshift": road.handle(KEY_E)
+		"downshift": road.handle(KEY_Q)
+		"mode":
+			steering_mode = 1 - steering_mode
+			clear_inputs()
+			_save()
+		"sensitivity":
+			sensitivity = (sensitivity + 1) % SENSITIVITY.size()
+			_save()
+	return true
+
+func _caption(center: Vector2, caption: String, font_size: int, tint: Color) -> void:
+	var font := get_theme_default_font()
+	var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, center + Vector2(-width * 0.5, font_size * 0.34), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)
+
+func _button(rect: Rect2, caption: String, active: bool, primary := false) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = TINT if primary or active else INK
+	box.border_color = TINT if primary or active else Color("99b9a3af")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(11)
+	draw_style_box(box, rect)
+	_caption(rect.get_center(), caption, 16, INK if primary or active else TEXT)
+
+func _draw() -> void:
+	if not settled:
+		return
+	var regions := layout()
+	if not road.driving:
+		var center := size * 0.5
+		draw_rect(Rect2(center - Vector2(153, 123), Vector2(306, 246)), INK)
+		_caption(center + Vector2(0, -95), "GHATLINE", 30, TEXT)
+		_caption(center + Vector2(0, -63), "VAL SERA  /  KAVERI  /  ANDROID TEST", 12, TINT)
+		_button(regions.launch, "Resume drive" if road.ticks > 0 else "Start drive", _held("launch"), true)
+		_button(regions.mode, "Steering: " + ("Virtual wheel" if steering_mode == 0 else "Left / right buttons"), _held("mode"))
+		_button(regions.sensitivity, "Sensitivity: " + ["Low", "Normal", "High"][sensitivity], _held("sensitivity"))
+		return
+	draw_rect(Rect2(15, 15, 174, 54), INK)
+	var speed := roundi(absf(road.sim.speed) * 3.6)
+	_caption(Vector2(102, 36), "%d km/h    G%d" % [speed, road.sim.gear], 21, TEXT)
+	_caption(Vector2(102, 56), "VAL SERA  /  %s" % ("ENGINE ON" if road.sim.running else "ENGINE OFF"), 11, SUB)
+	_button(regions.pause, "Pause", _held("pause"))
+	_button(regions.camera, "View", _held("camera"))
+	_button(regions.reset, "Reset", _held("reset"))
+	_button(regions.ignition, "Ignition", _held("ignition"))
+	_button(regions.upshift, "+", _held("upshift"))
+	_button(regions.downshift, "−", _held("downshift"))
+	_button(regions.gas, "Gas", _held("gas"))
+	_button(regions.brake, "Brake", _held("brake"))
+	if steering_mode == 0:
+		var hub: Vector2 = regions.wheel.get_center()
+		draw_circle(hub, 68, INK, true, -1.0, true)
+		draw_arc(hub, 63, 0, TAU, 48, TINT if _held("wheel") else SUB, 5, true)
+		for i in 3:
+			var spoke := Vector2.from_angle(i * TAU / 3.0 - steering * 1.22)
+			draw_line(hub + spoke * 13, hub + spoke * 60, SUB, 4, true)
+		draw_circle(hub, 12, TINT, true, -1.0, true)
+	else:
+		_button(regions.left, "Left", _held("left"))
+		_button(regions.right, "Right", _held("right"))

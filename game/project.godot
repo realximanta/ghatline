@@ -6,9 +6,14 @@ run/main_scene="res://pass.tscn"
 window/size/viewport_width=854
 window/size/viewport_height=480
 window/stretch/mode="viewport"
+window/stretch/aspect.android="keep"
+window/handheld/orientation.android=0
 [physics]
 common/physics_ticks_per_second=60
 common/physics_interpolation=true
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+
+[input_devices]
+pointing/emulate_mouse_from_touch.android=false
