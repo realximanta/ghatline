@@ -5,3 +5,13 @@
 - Verification: 14 archive tests and 10 audit policy tests passed locally; CI validates the exact Windows ZIP, clean launch and preserved saved Career.
 - Pending: The owner tests M12, M13 and M14 separately. Physical wheel and HD 4600 timings and separate release approval are not provided by hosted CI.
 - The owner intends to test each milestone’s Windows ZIP individually after its checks pass. No individual pre-build playtest gate was requested for these three milestones. Do not infer physical hardware compatibility or publish an official Windows release.
+
+## Android M1 — touch drive
+- Development branch: `feat/android-m1-touch-drive`; base is current `main`, containing the verified Windows `v1.0.0` source. Windows release assets are not modified.
+- Android and explicit desktop preview flag `--android-m1` activate `game/android_touch.gd` in the existing pass. It owns touch pointers and the compact Android HUD; the original physics consumes its sampled controls.
+- Build/test entry point: **Android playtest** Actions job. Local engine test: `godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m1_test.gd" -- --android-m1` with a fresh user-data directory.
+- Next gate: inspect the signed ARM64 APK produced by CI and obtain the owner's touchscreen/performance report. Do not merge or publish this Android playtest without approval.
+
+- First CI run 50601605540 passed both driving checks and SDK setup; Android export required the explicit ETC2/ASTC import setting, now enabled. Repeat the full export and Windows regression checks on this revision.
+
+- CI exported and signed the first ARM64 APK, but the log gate correctly rejected missing launcher art. Added the original mountain icon before repeating Android verification.
