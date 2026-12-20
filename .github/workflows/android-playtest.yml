@@ -55,13 +55,13 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --path game --import 2>&1 | tee import.log
-          ! grep -E '^(SCRIPT ERROR|ERROR):' import.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' import.log; then exit 1; fi
           timeout 90 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m1_test.gd" -- --android-m1 2>&1 | tee android-test.log
           grep -Fx 'GHATLINE_ANDROID_M1_OK 16' android-test.log
-          ! grep -E '^(SCRIPT ERROR|ERROR):' android-test.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' android-test.log; then exit 1; fi
           timeout 60 godot --headless --path game --fixed-fps 60 -- --smoke 2>&1 | tee desktop-test.log
           grep -E '^GHATLINE_SMOKE ' desktop-test.log
-          ! grep -E '^(SCRIPT ERROR|ERROR):' desktop-test.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' desktop-test.log; then exit 1; fi
       - name: Install SDK tools and generate an ephemeral debug key
         shell: bash
         run: |
@@ -91,14 +91,14 @@ jobs:
           mkdir -p "$out"
           apk="$out/GHATLINE-Android-M1-arm64.apk"
           godot --headless --path game --export-debug 'Android Playtest' "$apk" 2>&1 | tee android-export.log
-          ! grep -E '^(SCRIPT ERROR|ERROR):' android-export.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' android-export.log; then exit 1; fi
           test -s "$apk"
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.1.0"
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" > "$out/APK-info.txt"
           grep -F "package: name='io.github.realximanta.ghatline.playtest'" "$out/APK-info.txt"
-          grep -Fx "native-code: 'arm64-v8a'" "$out/APK-info.txt"
-          ! grep -F 'android.permission.INTERNET' "$out/APK-info.txt"
+          grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$out/APK-info.txt"
+          if grep -F 'android.permission.INTERNET' "$out/APK-info.txt"; then exit 1; fi
           printf 'Source commit: %s\n' "$(git rev-parse HEAD)" >> "$out/APK-info.txt"
           (cd "$out" && sha256sum GHATLINE-Android-M1-arm64.apk > SHA256SUMS.txt)
           cp docs/testing/android-m1.md "$out/PLAYTEST.md"

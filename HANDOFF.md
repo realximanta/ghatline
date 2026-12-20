@@ -11,3 +11,5 @@
 - Android and explicit desktop preview flag `--android-m1` activate `game/android_touch.gd` in the existing pass. It owns touch pointers and the compact Android HUD; the original physics consumes its sampled controls.
 - Build/test entry point: **Android playtest** Actions job. Local engine test: `godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m1_test.gd" -- --android-m1` with a fresh user-data directory.
 - Next gate: inspect the signed ARM64 APK produced by CI and obtain the owner's touchscreen/performance report. Do not merge or publish this Android playtest without approval.
+
+- First CI run 50601605540 passed both driving checks and SDK setup; Android export required the explicit ETC2/ASTC import setting, now enabled. Repeat the full export and Windows regression checks on this revision.
