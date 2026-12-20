@@ -1,8 +1,8 @@
 name: Android playtest
 on:
   pull_request:
-    branches: [main, 'feat/android-m1-touch-drive']
-    paths: ['game/**', 'tools/android_m?_test.gd', '.github/workflows/android-playtest.yml']
+    branches: [main, 'feat/android-m1-touch-drive', 'feat/android-m2-driving-fidelity']
+    paths: ['game/**', 'tools/android_m*_test.gd', 'tools/android_m3_capture.gd', '.github/workflows/android-playtest.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -62,6 +63,12 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/android-m2" timeout 90 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m2_test.gd" -- --android-m1 2>&1 | tee android-m2-test.log
           grep -Ex 'GHATLINE_ANDROID_M2_OK [1-9][0-9]+' android-m2-test.log
           if grep -E '^(SCRIPT ERROR|ERROR):' android-m2-test.log; then exit 1; fi
+          XDG_DATA_HOME="$RUNNER_TEMP/android-m3" timeout 100 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m3_test.gd" -- --android-m3 2>&1 | tee android-m3-test.log
+          grep -Fx 'GHATLINE_ANDROID_M3_OK 70' android-m3-test.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' android-m3-test.log; then exit 1; fi
+          timeout 100 godot --headless --path game --script "$PWD/tools/android_m3_world_test.gd" 2>&1 | tee android-m3-world.log
+          grep -Fx 'Android M3 scenery: 151 checks, 0 failures' android-m3-world.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' android-m3-world.log; then exit 1; fi
           timeout 60 godot --headless --path game --fixed-fps 60 -- --smoke 2>&1 | tee desktop-test.log
           grep -E '^GHATLINE_SMOKE ' desktop-test.log
           if grep -E '^(SCRIPT ERROR|ERROR):' desktop-test.log; then exit 1; fi
@@ -92,22 +99,60 @@ jobs:
           set -euo pipefail
           out="$PWD/out/android"
           mkdir -p "$out"
-          apk="$out/GHATLINE-Android-M2-arm64.apk"
+          apk="$out/GHATLINE-Android-M3-arm64.apk"
           godot --headless --path game --export-debug 'Android Playtest' "$apk" 2>&1 | tee android-export.log
           if grep -E '^(SCRIPT ERROR|ERROR):' android-export.log; then exit 1; fi
           test -s "$apk"
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.1.0"
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" > "$out/APK-info.txt"
-          grep -F "package: name='io.github.realximanta.ghatline.playtest' versionCode='2' versionName='0.2.0-m2'" "$out/APK-info.txt"
+          grep -F "package: name='io.github.realximanta.ghatline.playtest.m3' versionCode='3' versionName='0.3.0-m3'" "$out/APK-info.txt"
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$out/APK-info.txt"
           if grep -F 'android.permission.INTERNET' "$out/APK-info.txt"; then exit 1; fi
           printf 'Source commit: %s\n' "$(git rev-parse HEAD)" >> "$out/APK-info.txt"
-          (cd "$out" && sha256sum GHATLINE-Android-M2-arm64.apk > SHA256SUMS.txt)
-          cp docs/testing/android-m2.md "$out/PLAYTEST.md"
+          (cd "$out" && sha256sum GHATLINE-Android-M3-arm64.apk > SHA256SUMS.txt)
+          cp docs/testing/android-m3.md "$out/PLAYTEST.md"
+      - name: Fetch the tested M2 source for matched comparison
+        uses: actions/checkout@v4
+        with:
+          ref: '65f90550fac51ee47de6f3aaf3068bc13f5e4993'
+          path: m2-baseline
+          persist-credentials: false
+      - name: Capture matched M2 and M3 landscape frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in before after; do
+            source="$PWD/game"
+            flag=--android-m3
+            if [ "$mode" = before ]; then
+              source="$PWD/m2-baseline/game"
+              flag=--android-m1
+            fi
+            out="$PWD/comparison/$mode"
+            mkdir -p "$out"
+            export XDG_DATA_HOME="$RUNNER_TEMP/android-visual-$mode"
+            if [ "$mode" = before ]; then
+              godot --headless --path "$source" --import >"$out/import.log" 2>&1
+            fi
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 130 xvfb-run -a -s '-screen 0 1280x800x24' godot --path "$source" --resolution 1040x468 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script "$PWD/tools/android_m3_capture.gd" -- "$flag" "--capture-dir=$out" 2>&1 | tee "$out/capture.log"
+            grep -Fx 'GHATLINE_ANDROID_M3_CAPTURE_OK 2' "$out/capture.log"
+            if grep -E '^(SCRIPT ERROR|ERROR):' "$out/capture.log"; then exit 1; fi
+            test -s "$out/chase.png" && test -s "$out/cockpit.png"
+          done
+          for shot in chase cockpit; do
+            if cmp -s "comparison/before/$shot.png" "comparison/after/$shot.png"; then
+              echo "Expected a visual change in $shot" >&2; exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-Android-M2-arm64
+          name: GHATLINE-Android-M3-comparison
+          path: comparison/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHATLINE-Android-M3-arm64
           path: out/android/
           compression-level: 0
           if-no-files-found: error

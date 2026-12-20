@@ -732,6 +732,7 @@ func _setup_android_drive() -> void:
 		add_child(android_atmosphere)
 		android_atmosphere.bind(android_environment, body)
 		preload("res://android_m3_car.gd").install(self)
+		kit.mobile_lamp_emission = true
 	if not OS.get_cmdline_user_args().has("--android-legacy-m1"):
 		kit.use_stock_motor = false
 		android_sound = preload("res://android_sound.gd").new()

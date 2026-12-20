@@ -15,6 +15,9 @@ func run() -> void:
 	check(not stream.mobile_surface_detail, "desktop defaults unchanged")
 	W.attach(stream)
 	check(stream.mobile_surface_detail and bool(stream.ground_material.get_shader_parameter("mobile_surface_detail")), "material and stream opt-in agree")
+	var crown_a := stream.crown.get_aabb()
+	check(stream.crown.get_faces().size()==88*3 and stream.crown.get_surface_count()==1,"mobile spruce has 88 triangles in one opaque surface")
+	check(is_equal_approx(crown_a.end.y,1.0) and crown_a.size.x>1.4,"crown retains full top and lateral silhouette")
 	for region in ["val_sera","lago_bruma","col_vetro"]:
 		A.set_region(region)
 		for id in [0,1,4,6,8,13,29,59]:

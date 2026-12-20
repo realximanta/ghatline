@@ -39,3 +39,4 @@ notices. No project-wide redistribution license is asserted for GHATLINE.
 
 - `game/android_icon.svg`: original GHATLINE mountain-and-road mark created for the Android M1 test APK. The SVG itself is the editable source. No external image or font. Its exact bytes are pinned in the distribution audit; only this icon and its Godot import sidecar are recognized, not arbitrary SVGs.
 - Android M2 exhaust, intake and tyre audio are original procedural waveforms in `game/android_sound.gd`; no external samples used.
+- Android M3 silhouette bands, roadside mesh dressing, Kaveri trim and HUD graphics are locally authored procedural/vector geometry, with no third-party materials or vehicle models.

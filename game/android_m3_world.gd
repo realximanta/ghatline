@@ -8,7 +8,51 @@ const Facilities = preload("res://m11_facilities.gd")
 # Call on the main thread before load_at(). Worker jobs receive an immutable bool.
 static func attach(stream) -> void:
 	stream.mobile_surface_detail = true
+	stream.crown = _mountain_spruce(stream.material)
 	stream.ground_material.set_shader_parameter("mobile_surface_detail", true)
+
+# Four staggered asymmetric branch fans in the existing pine MultiMesh. Taller
+# conical leaders remain legible at phone resolution with 88 faces (120 on PC).
+# Instance yaw/height/colour still come from each region's normal generator.
+static func _mountain_spruce(mat: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(mat)
+	var dark := Color(0.56,0.65,0.57)
+	var mid := Color(0.80,0.87,0.76)
+	var light := Color(0.98,1.00,0.91)
+	for tier in 4:
+		var count := 7-tier
+		var radius: float = [1.0,0.82,0.56,0.26][tier]
+		var base_y: float = [0.02,0.22,0.48,0.71][tier]
+		var peak_y: float = [0.40,0.60,0.82,1.00][tier]
+		var phase := float(tier)*1.9
+		var hub := Vector3(0.046*sin(phase),peak_y,0.038*cos(phase))
+		for k in count:
+			var a := phase+TAU*k/count
+			var radial := Vector3(cos(a),0.0,sin(a))
+			var side := Vector3(-radial.z,0.0,radial.x)
+			var reach := radius*(0.89+0.11*sin(k*2.67+phase))
+			var width := radius*0.46
+			var shoulder := radial*reach*0.48 + Vector3.UP*lerpf(base_y,peak_y,0.42)
+			var left := shoulder - side*width + Vector3.UP*0.015
+			var right := shoulder + side*width - Vector3.UP*0.019
+			var ridge := shoulder + radial*reach*0.15 + Vector3.UP*(peak_y-base_y)*0.20
+			var tip := radial*reach + side*width*0.11 + Vector3.UP*(base_y+0.021*cos(2.2*k+phase))
+			_fan_face(st,hub,left,ridge,dark,mid,light)
+			_fan_face(st,left,tip,ridge,mid,light,light)
+			_fan_face(st,hub,ridge,right,dark,light,mid)
+			_fan_face(st,ridge,tip,right,light,light,mid)
+	return st.commit()
+
+static func _fan_face(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ca: Color,cb: Color,cc: Color) -> void:
+	var face := (b-a).cross(c-a).normalized()
+	var reverse := face.y > 0.0
+	if not reverse: face = -face
+	st.set_normal(face)
+	st.set_color(ca); st.add_vertex(a)
+	st.set_color(cc if reverse else cb); st.add_vertex(c if reverse else b)
+	st.set_color(cb if reverse else cc); st.add_vertex(b if reverse else c)
 
 # Per-cell local seeds: do not consume the gameplay/obstacle generator's RNG.
 static func decorate(cell, id: int) -> void:
