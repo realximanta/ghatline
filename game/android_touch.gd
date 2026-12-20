@@ -1,6 +1,7 @@
 extends Control
 ## Android M1: a touch-only presentation/input layer; the existing car solver
 ## still receives ordinary throttle, brake and left-positive steering values.
+const Tuning = preload("res://android_drive_tuning.gd")
 const SETTINGS := "user://android-touch.cfg"
 const SENSITIVITY := [0.70, 1.0, 1.40]
 const TINT := Color("d4eea0")
@@ -11,6 +12,11 @@ const SUB := Color("c0d4cd")
 var road: Node3D
 var steering_mode := 0
 var sensitivity := 1
+var quality := 1
+var sound_level := 1.0
+var gas_value := 0.0
+var brake_value := 0.0
+var legacy := OS.get_cmdline_user_args().has("--android-legacy-m1")
 var fingers := {}
 var wheel_origin := 0.0
 var wheel_target := 0.0
@@ -25,6 +31,8 @@ func _ready() -> void:
 	if cfg.load(SETTINGS) == OK:
 		steering_mode = clampi(int(cfg.get_value("drive", "steering_mode", 0)), 0, 1)
 		sensitivity = clampi(int(cfg.get_value("drive", "sensitivity", 1)), 0, 2)
+		quality = clampi(int(cfg.get_value("drive", "quality", 1)), 0, 2)
+		sound_level = clampf(float(cfg.get_value("drive", "sound_level", 1.0)), 0.0, 1.0)
 	panel_state = road.driving
 	settled = true
 
@@ -32,6 +40,8 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("drive", "steering_mode", steering_mode)
 	cfg.set_value("drive", "sensitivity", sensitivity)
+	cfg.set_value("drive", "quality", quality)
+	cfg.set_value("drive", "sound_level", sound_level)
 	cfg.save(SETTINGS)
 
 func _notification(what: int) -> void:
@@ -45,6 +55,8 @@ func clear_inputs() -> void:
 	wheel_origin = 0.0
 	wheel_target = 0.0
 	steering = 0.0
+	gas_value = 0.0
+	brake_value = 0.0
 
 func _process(_dt: float) -> void:
 	if road.driving != panel_state:
@@ -56,23 +68,39 @@ func sample(dt: float) -> Vector3:
 	var left := float(_held("left"))
 	var right := float(_held("right"))
 	var desired := wheel_target if steering_mode == 0 else left - right
-	steering = move_toward(steering, clampf(desired * float(SENSITIVITY[sensitivity]), -1.0, 1.0), dt * 6.0)
 	var brake := float(_held("brake"))
-	return Vector3(float(_held("gas")) if brake == 0.0 else 0.0, brake, steering)
+	if legacy:
+		steering = move_toward(steering, clampf(desired * float(SENSITIVITY[sensitivity]), -1.0, 1.0), dt * 6.0)
+		return Vector3(float(_held("gas")) if brake == 0.0 else 0.0, brake, steering)
+	var target := Tuning.steering_target(desired, road.sim.speed, SENSITIVITY[sensitivity])
+	steering = Tuning.ramp(steering, target, dt, 11.0 if absf(target) > 0.001 else 13.0, 4.6)
+	gas_value = move_toward(gas_value, float(_held("gas")), dt * (3.5 if _held("gas") else 7.0))
+	brake_value = move_toward(brake_value, brake, dt * (8.0 if brake > 0.0 else 10.0))
+	if brake > 0.0:
+		gas_value = 0.0
+	return Vector3(gas_value, brake_value, steering)
 
 func _held(action: String) -> bool:
 	return fingers.values().has(action)
 
+func ui_scale() -> float:
+	return 1.0 if legacy else maxf(0.1, size.y / 360.0)
+
+func event_point(point: Vector2) -> Vector2:
+	return point / ui_scale()
+
 func layout() -> Dictionary:
-	var w := size.x
-	var h := size.y
+	var w := size.x / ui_scale()
+	var h := size.y / ui_scale()
 	if not road.driving:
 		var x := (w - 306.0) * 0.5
-		var y := (h - 246.0) * 0.5
+		var y := (h - (246.0 if legacy else 303.0)) * 0.5
 		return {
 			"launch": Rect2(x + 16, y + 82, 274, 49),
 			"mode": Rect2(x + 16, y + 141, 274, 42),
 			"sensitivity": Rect2(x + 16, y + 192, 274, 42),
+			"quality": Rect2(x + 16, y + 244, 132, 42),
+			"sound": Rect2(x + 158, y + 244, 132, 42),
 		}
 	var regions := {
 		"pause": Rect2(w - 82, 15, 66, 42),
@@ -94,11 +122,11 @@ func layout() -> Dictionary:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled:
-			if press_at(event.index, event.position):
+			if press_at(event.index, event_point(event.position)):
 				get_viewport().set_input_as_handled()
-		elif release_at(event.index, event.position, not event.canceled):
+		elif release_at(event.index, event_point(event.position), not event.canceled):
 			get_viewport().set_input_as_handled()
-	elif event is InputEventScreenDrag and drag_at(event.index, event.position):
+	elif event is InputEventScreenDrag and drag_at(event.index, event_point(event.position)):
 		get_viewport().set_input_as_handled()
 
 func press_at(index: int, point: Vector2) -> bool:
@@ -156,6 +184,15 @@ func release_at(index: int, point: Vector2, activate := true) -> bool:
 		"sensitivity":
 			sensitivity = (sensitivity + 1) % SENSITIVITY.size()
 			_save()
+		"quality":
+			if not legacy:
+				quality = (quality + 1) % 3
+				road.apply_android_graphics(quality)
+				_save()
+		"sound":
+			if not legacy:
+				sound_level = 0.55 if sound_level > 0.8 else (0.0 if sound_level > 0.0 else 1.0)
+				_save()
 	return true
 
 func _caption(center: Vector2, caption: String, font_size: int, tint: Color) -> void:
@@ -176,14 +213,20 @@ func _draw() -> void:
 	if not settled:
 		return
 	var regions := layout()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * ui_scale())
 	if not road.driving:
-		var center := size * 0.5
-		draw_rect(Rect2(center - Vector2(153, 123), Vector2(306, 246)), INK)
+		var center := size * (0.5 / ui_scale())
+		if not legacy:
+			center.y -= 28.5
+		draw_rect(Rect2(center - Vector2(153, 123), Vector2(306, 246 if legacy else 303)), INK)
 		_caption(center + Vector2(0, -95), "GHATLINE", 30, TEXT)
 		_caption(center + Vector2(0, -63), "VAL SERA  /  KAVERI  /  ANDROID TEST", 12, TINT)
 		_button(regions.launch, "Resume drive" if road.ticks > 0 else "Start drive", _held("launch"), true)
 		_button(regions.mode, "Steering: " + ("Virtual wheel" if steering_mode == 0 else "Left / right buttons"), _held("mode"))
 		_button(regions.sensitivity, "Sensitivity: " + ["Low", "Normal", "High"][sensitivity], _held("sensitivity"))
+		if not legacy:
+			_button(regions.quality, ["Eco", "Balanced", "Detail"][quality], _held("quality"))
+			_button(regions.sound, "Sound: " + ("Full" if sound_level > 0.8 else ("Soft" if sound_level > 0.0 else "Off")), _held("sound"))
 		return
 	draw_rect(Rect2(15, 15, 174, 54), INK)
 	var speed := roundi(absf(road.sim.speed) * 3.6)

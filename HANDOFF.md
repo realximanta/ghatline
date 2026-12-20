@@ -15,3 +15,8 @@
 - First CI run 50601605540 passed both driving checks and SDK setup; Android export required the explicit ETC2/ASTC import setting, now enabled. Repeat the full export and Windows regression checks on this revision.
 
 - CI exported and signed the first ARM64 APK, but the log gate correctly rejected missing launcher art. Added the original mountain icon before repeating Android verification.
+
+## Android M2 — driving fidelity
+- M1 completed its physical playtest per owner report. The M2 branch is stacked directly on tested M1; the Windows release stays unchanged.
+- Adds speed-sensitive progressive touch steering and ramped pedals, three phone graphics presets in the original Compatibility renderer, late-afternoon lighting, and original RPM/load/surface audio. No network permission or release signing key.
+- Continue with the Android playtest workflow and the phone acceptance steps in `docs/testing/android-m2.md`. CI simulation is not Mali performance or speaker quality evidence. Await explicit merge/publish approval.

@@ -11,6 +11,7 @@ var horn_time := 0.0
 var odometer := 0.0
 var beam := SpotLight3D.new()
 var indicators := []
+var use_stock_motor := true
 var motor := AudioStreamPlayer3D.new()
 var horn := AudioStreamPlayer3D.new()
 var lamps := []
@@ -162,7 +163,7 @@ func update(dt: float, sim, brake: float, honking: bool) -> void:
 	beam.light_energy = 12 if lights==2 else 6
 	if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--capture"):
 		return
-	if sim.running or crank>0:
+	if use_stock_motor and (sim.running or crank>0):
 		motor.pitch_scale = clampf(sim.rpm/2400.0,0.25,3.0)
 		motor.volume_db = -13+6*sim.throttle
 		if not motor.playing:

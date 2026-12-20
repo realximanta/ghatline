@@ -1,8 +1,8 @@
 name: Android playtest
 on:
   pull_request:
-    branches: [main]
-    paths: ['game/**', 'tools/android_m1_test.gd', '.github/workflows/android-playtest.yml']
+    branches: [main, 'feat/android-m1-touch-drive']
+    paths: ['game/**', 'tools/android_m?_test.gd', '.github/workflows/android-playtest.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,9 +56,12 @@ jobs:
           set -euo pipefail
           godot --headless --path game --import 2>&1 | tee import.log
           if grep -E '^(SCRIPT ERROR|ERROR):' import.log; then exit 1; fi
-          timeout 90 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m1_test.gd" -- --android-m1 2>&1 | tee android-test.log
+          XDG_DATA_HOME="$RUNNER_TEMP/android-m1" timeout 90 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m1_test.gd" -- --android-m1 --android-legacy-m1 2>&1 | tee android-test.log
           grep -Fx 'GHATLINE_ANDROID_M1_OK 16' android-test.log
           if grep -E '^(SCRIPT ERROR|ERROR):' android-test.log; then exit 1; fi
+          XDG_DATA_HOME="$RUNNER_TEMP/android-m2" timeout 90 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m2_test.gd" -- --android-m1 2>&1 | tee android-m2-test.log
+          grep -Ex 'GHATLINE_ANDROID_M2_OK [1-9][0-9]+' android-m2-test.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' android-m2-test.log; then exit 1; fi
           timeout 60 godot --headless --path game --fixed-fps 60 -- --smoke 2>&1 | tee desktop-test.log
           grep -E '^GHATLINE_SMOKE ' desktop-test.log
           if grep -E '^(SCRIPT ERROR|ERROR):' desktop-test.log; then exit 1; fi
@@ -89,22 +92,22 @@ jobs:
           set -euo pipefail
           out="$PWD/out/android"
           mkdir -p "$out"
-          apk="$out/GHATLINE-Android-M1-arm64.apk"
+          apk="$out/GHATLINE-Android-M2-arm64.apk"
           godot --headless --path game --export-debug 'Android Playtest' "$apk" 2>&1 | tee android-export.log
           if grep -E '^(SCRIPT ERROR|ERROR):' android-export.log; then exit 1; fi
           test -s "$apk"
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.1.0"
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" > "$out/APK-info.txt"
-          grep -F "package: name='io.github.realximanta.ghatline.playtest'" "$out/APK-info.txt"
+          grep -F "package: name='io.github.realximanta.ghatline.playtest' versionCode='2' versionName='0.2.0-m2'" "$out/APK-info.txt"
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$out/APK-info.txt"
           if grep -F 'android.permission.INTERNET' "$out/APK-info.txt"; then exit 1; fi
           printf 'Source commit: %s\n' "$(git rev-parse HEAD)" >> "$out/APK-info.txt"
-          (cd "$out" && sha256sum GHATLINE-Android-M1-arm64.apk > SHA256SUMS.txt)
-          cp docs/testing/android-m1.md "$out/PLAYTEST.md"
+          (cd "$out" && sha256sum GHATLINE-Android-M2-arm64.apk > SHA256SUMS.txt)
+          cp docs/testing/android-m2.md "$out/PLAYTEST.md"
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-Android-M1-arm64
+          name: GHATLINE-Android-M2-arm64
           path: out/android/
           compression-level: 0
           if-no-files-found: error

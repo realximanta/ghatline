@@ -109,6 +109,10 @@ var hud := PanelContainer.new()
 var wheel := MeshInstance3D.new()
 var driving := false
 var android_touch: Control
+var android_sound: Node
+var android_sun: DirectionalLight3D
+var android_quality := 1
+const ANDROID_SIZES := [Vector2i(800,360),Vector2i(1040,468),Vector2i(1280,576)]
 var android_drive := OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m1")
 var capture := OS.get_cmdline_user_args().has("--capture")
 var smoke := OS.get_cmdline_user_args().has("--smoke")
@@ -557,6 +561,8 @@ func _ready() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-47,-38,0)
 	add_child(sun)
+	if android_drive:
+		android_sun = sun
 	weather_sky.bind(env,sun)
 	add_child(precipitation)
 	add_child(weather_audio)
@@ -707,7 +713,7 @@ func _setup_android_drive() -> void:
 	enforcement.enabled = false
 	precipitation.set_enabled(false)
 	weather.set_preset("Clear",true)
-	weather.set_hour(12.0)
+	weather.set_hour(15.0)
 	weather.set_day_length(0.0)
 	_refresh_climate()
 	var layer := CanvasLayer.new()
@@ -716,8 +722,27 @@ func _setup_android_drive() -> void:
 	android_touch = preload("res://android_touch.gd").new()
 	android_touch.road = self
 	layer.add_child(android_touch)
+	if not OS.get_cmdline_user_args().has("--android-legacy-m1"):
+		kit.use_stock_motor = false
+		android_sound = preload("res://android_sound.gd").new()
+		add_child(android_sound)
+		apply_android_graphics(android_touch.quality)
 	if OS.has_feature("android"):
 		Engine.max_fps = 30
+
+func apply_android_graphics(choice: int) -> void:
+	if not android_drive or android_sun == null:
+		return
+	android_quality = clampi(choice, 0, ANDROID_SIZES.size()-1)
+	get_window().content_scale_size = ANDROID_SIZES[android_quality]
+	# The full logical viewport scales independent of the control layout.
+	get_viewport().msaa_3d = Viewport.MSAA_2X if android_quality == 2 else Viewport.MSAA_DISABLED
+	android_sun.shadow_enabled = android_quality > 0
+	android_sun.directional_shadow_max_distance = 44.0 if android_quality == 1 else 72.0
+	android_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	android_sun.shadow_bias = 0.12
+	android_sun.shadow_normal_bias = 1.0
+	camera.far = 320.0 if android_quality == 0 else (420.0 if android_quality == 1 else 530.0)
 
 func _weather_index(settings: ConfigFile, key: String, last: int, fallback: int) -> int:
 	var v: Variant = settings.get_value("weather", key, fallback)
@@ -1030,6 +1055,8 @@ func handle(code: int) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			hud.hide()
 			kit.silence()
+			if android_sound != null:
+				android_sound.silence()
 			_pause_weather()
 			cluster.hide()
 			_save_mode()
@@ -1266,6 +1293,9 @@ func _physics_process(dt: float) -> void:
 	terrain.load_at(s,nav.direction)
 	sim.log_tick()
 	kit.update(dt,sim,brake,not walker.on_foot and Input.is_key_pressed(KEY_G))
+	if android_sound != null:
+		android_sound.sound_level = android_touch.sound_level
+		android_sound.update_sound(dt, sim.running, kit.crank > 0.0, sim.rpm, sim.throttle, sim.speed, sim.surface, cockpit)
 	for lamp in brake_lamps:
 		lamp.albedo_color = Color(2.8,0.16,0.06) if brake>0 else Color("a32317")
 

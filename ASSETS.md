@@ -38,3 +38,4 @@ listed above. The Godot engine and its components have their own licenses;
 notices. No project-wide redistribution license is asserted for GHATLINE.
 
 - `game/android_icon.svg`: original GHATLINE mountain-and-road mark created for the Android M1 test APK. No external image or font.
+- Android M2 exhaust, intake and tyre audio are original procedural waveforms in `game/android_sound.gd`; no external samples used.
