@@ -26,7 +26,7 @@ The three Alpine regions share the existing procedural art and original 128×128
 
 ## M14 distribution audit
 
-The two checked-in raster inputs are `game/visual/surface_tile.png` and
+The reviewed visual inputs are the hand-authored Android vector (below) and the two rasters `game/visual/surface_tile.png` and
 `game/visual/alpine_cirrus.png`. Source, authorship and regeneration steps are
 listed under M6.1 above. To rebake the sky into its source-tree location, use
 `python3 game/visual/source/bake_cirrus.py` in a disposable checkout.
@@ -37,5 +37,5 @@ listed above. The Godot engine and its components have their own licenses;
 `docs/release/THIRD-PARTY.md` identifies the runtime, helper and upstream
 notices. No project-wide redistribution license is asserted for GHATLINE.
 
-- `game/android_icon.svg`: original GHATLINE mountain-and-road mark created for the Android M1 test APK. No external image or font.
+- `game/android_icon.svg`: original GHATLINE mountain-and-road mark created for the Android M1 test APK. The SVG itself is the editable source. No external image or font. Its exact bytes are pinned in the distribution audit; only this icon and its Godot import sidecar are recognized, not arbitrary SVGs.
 - Android M2 exhaust, intake and tyre audio are original procedural waveforms in `game/android_sound.gd`; no external samples used.

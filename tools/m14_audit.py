@@ -24,7 +24,11 @@ NOTICES = {
 # Official Windows x64 RELEASE template, not an arbitrary binary renamed to Ghatline.exe.
 # Valid while export_presets.cfg keeps an external PCK, no signing/resource edits.
 TEMPLATE_HASH = "582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb"
-RASTERS = {
+# Each file is pinned and source-linked. For a hand-authored vector, the SVG
+# itself is the editable source; do not permit arbitrary .svg or .import files.
+REVIEWED_ART = {
+    "game/android_icon.svg": ("785fe1aff4202cf3a8c801050214f6acc3cf14bcfa2a294896258aabffc52d7c",
+                              "game/android_icon.svg"),
     "game/visual/surface_tile.png": ("15340aeaf14f74b0d3e2cf1eeb651320217fed2c386265b417565c8abadc0fee",
                                      "tools/m61_surface_tile.py"),
     "game/visual/alpine_cirrus.png": ("0612bd2f51633151dd2aea38be48e35776ec471516e26c382e9a178a980b7493",
@@ -55,7 +59,7 @@ def digest(path):
 def source_audit(root):
     register = (root / "ASSETS.md").read_text(encoding="utf-8")
     assets = []
-    for rel, (expected, generator) in sorted(RASTERS.items()):
+    for rel, (expected, generator) in sorted(REVIEWED_ART.items()):
         path = root / rel
         if not (root / generator).is_file() or rel not in register or digest(path) != expected:
             raise AuditError(f"Unregistered, stale, or changed visual asset: {rel}")
@@ -69,8 +73,8 @@ def source_audit(root):
             raise AuditError(f"Unreviewed link or plug-in: {rel}")
         if not p.is_file():
             continue
-        if (rel in RASTERS or rel in SOURCE_EXCEPTIONS or
-            (rel.endswith(".import") and rel.removesuffix(".import") in RASTERS) or
+        if (rel in REVIEWED_ART or rel in SOURCE_EXCEPTIONS or
+            (rel.endswith(".import") and rel.removesuffix(".import") in REVIEWED_ART) or
             p.suffix in {".gd", ".gdshader", ".tscn"} or
             (p.suffix == ".uid" and p.with_suffix("").is_file())
         ):
