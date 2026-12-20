@@ -1,6 +1,8 @@
 extends RefCounted
 const AndroidWorld = preload("res://android_m3_world.gd")
 var mobile_surface_detail := false
+var mobile_alpine_relief := false
+const AlpineM4 = preload("res://android_m4_world.gd")
 const A = preload("res://alps.gd")
 const J = preload("res://junction_layout.gd")
 const Regional = preload("res://m11_scenery.gd")
@@ -90,7 +92,8 @@ func ground(s: float,side: int,k: int) -> Vector3:
 	var p := A.point(s,span*side,height)
 	if A.region_id!="val_sera":
 		p = Regional.ground_vertex(p,s,side,k)
-	return Landscape.shape_ground(p,s,side,k)
+	p = Landscape.shape_ground(p,s,side,k)
+	return AlpineM4.sculpt(p,s,side,k) if mobile_alpine_relief else p
 
 func landscape(s: int,t: int,side: int) -> void:
 	var previous := ground(s,side,0)
@@ -104,7 +107,24 @@ func landscape(s: int,t: int,side: int) -> void:
 		if A.region_id!="val_sera":
 			color = Regional.slope_tint(s,k,side,color)
 		color = Landscape.slope_color(s,side,k,a.y-A.altitude(s),color)
-		quad(previous,next,b,a,color,5.0 if k>=8 or a.y-A.altitude(s)>147 else (4.0 if k>=5 else 3.0))
+		var kind := 5.0 if k>=8 or a.y-A.altitude(s)>147 else (4.0 if k>=5 else 3.0)
+		if mobile_alpine_relief and A.region_id=="val_sera":
+			# Rock exposed where the road cuts a face; opposite meadow dips into
+			# blue-green shadow then rises into a sunlit, wooded far ridge.
+			var rise := a.y-previous.y
+			if k>=2 and k<=4 and rise>8.5:
+				kind=4.0
+				color=Color("8b8779").lerp(Color("b8ab95"),clampf((rise-8.5)/30.,0.,1.))
+			elif k>=2 and a.y<A.altitude(s)-5.:
+				kind=3.0
+				color=Color("567763").lerp(Color("7c895d"),clampf((a.y-A.altitude(s)+40.)/44.,0.,1.))
+			elif k>=5 and a.y-A.altitude(s)<134.:
+				kind=3.0 if k<7 else 4.0
+				color=Color("647f70").lerp(Color("909b91"),float(k-5)/3.)
+			elif kind==5.0 and a.y-A.altitude(s)<162.:
+				color=Color("97a19d")
+				kind=4.0
+		quad(previous,next,b,a,color,kind)
 		previous = a
 		next = b
 	Landscape.append_treeline(self,s,side)
@@ -155,8 +175,9 @@ func junction_paint(s: float,t: float,patches: Array) -> void:
 	if s==J.SIGNAL_S or s==J.STOP_S:
 		ribbon(s,s+J.HALF,J.SIDE_LINE_X-0.18,J.SIDE_LINE_X+0.18,0.055,Color.WHITE)
 
-func build(id: int, mobile_art := false) -> void:
+func build(id: int, mobile_art := false, alpine_relief := false) -> void:
 	mobile_surface_detail = mobile_art
+	mobile_alpine_relief = alpine_relief
 	var old_map: bool = A.region_id=="val_sera"
 	rng.seed = 4440+id+(0 if old_map else (1100 if A.region_id=="lago_bruma" else 2400))
 	var patches := J.pavement() if old_map and id in [0,1] else []

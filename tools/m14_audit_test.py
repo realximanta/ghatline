@@ -17,7 +17,7 @@ class Candidate(unittest.TestCase):
         self.root = Path(tmp.name)
         self.out = self.root / "out"
         self.out.mkdir()
-        for asset, (_, generator) in a.REVIEWED_ART.items():
+        for asset, (_, generator, *_) in (a.REVIEWED_ART | a.REVIEWED_EXTERNAL).items():
             for path in [asset, generator]:
                 (self.root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(a.ROOT / path, self.root / path)
@@ -47,10 +47,14 @@ class Candidate(unittest.TestCase):
     def test_clean_report(self):
         result = self.report()
         self.assertEqual(set(result["native_components"]), {"Ghatline.exe", "GhatlineWheel.exe"})
-        self.assertEqual({item["path"] for item in result["art"]}, {
-            "game/visual/surface_tile.png", "game/visual/alpine_cirrus.png", "game/android_icon.svg",
-        })
+        self.assertEqual({item["path"] for item in result["art"]}, a.REVIEWED_ART.keys() | a.REVIEWED_EXTERNAL.keys())
+        self.assertEqual(sum(item.get("license") == "CC0-1.0" for item in result["art"]), len(a.REVIEWED_EXTERNAL))
         self.assertIn("owner", result["acceptance"]["publication"])
+
+    def test_changed_external_audio(self):
+        (self.root / "game/audio/m4/idle.wav").write_bytes(b"unexpected recording")
+        with self.assertRaisesRegex(a.AuditError, "Changed reviewed media"):
+            self.report()
 
     def test_new_asset(self):
         (self.root / "game/visual/stray.ogg").write_bytes(b"sound")

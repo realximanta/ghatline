@@ -4,6 +4,10 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // One 128² packed linear data texture, not an albedo texture. Fixed budget: no
 // loops, screen reads, normal maps, extra surfaces or transparencies.
 uniform bool mobile_surface_detail = false;
+// Optional M4-only photographic diffuse maps. The desktop renderer never samples these.
+uniform bool m4_alpine = false;
+uniform sampler2D m4_asphalt : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D m4_rock : source_color, repeat_enable, filter_linear_mipmap;
 varying float signed_road_x;
 varying float slope_up;
 uniform sampler2D surface_field : repeat_enable, filter_linear_mipmap;
@@ -62,6 +66,16 @@ void fragment() {
 				float edge = smoothstep(4.26,4.64,abs(signed_road_x) + (broad-0.5)*0.45);
 				tint = mix(tint*(1.0-0.20*crack),vec3(0.38,0.33,0.25)*(0.65+0.42*chip.b),edge*0.85);
 				rough = clamp(rough + (chip.g-0.5)*0.15 + edge*0.07,0.18,1.0);
+				if (m4_alpine) {
+					vec3 stone = texture(m4_asphalt,oblique*0.27).rgb;
+					float asphalt = dot(stone,vec3(0.30,0.58,0.12));
+					// Two scale bands: warm mineral speckle close to the car,
+					// long worn tracks that stay legible around far curves.
+					float tracks = 1.0-smoothstep(0.19,0.55,min(abs(abs(signed_road_x)-1.25),abs(abs(signed_road_x)-3.1)));
+					float lane = 1.0-0.12*tracks;
+					tint = tint*(0.62+0.20*broad) + (mix(vec3(asphalt),stone,0.30)*0.49)*lane*(1.0-damp*0.56);
+					tint *= lane;
+				}
 			}
 		} else if (kind < 2.5) {
 			vec4 grit = texture(surface_field, oblique * 0.72);
@@ -89,6 +103,14 @@ void fragment() {
 			vec4 shard = texture(surface_field, bedding);
 			tint *= mix(vec3(0.78,0.86,0.92),vec3(1.14,1.09,0.97),broad);
 			tint *= 0.70 + shard.b*0.39 + shard.g*0.14;
+			if (m4_alpine) {
+				// Vertical world projection follows the bedding up the cutting rather
+				// than smearing a top-down map down a nearly vertical cliff.
+				vec2 cliff_uv = vec2(dot(p,course_axis),world_p.y*0.94 + oblique.x*0.15)*0.32;
+				vec3 face = texture(m4_rock,cliff_uv).rgb;
+				float rock_luma = dot(face,vec3(0.30,0.58,0.12));
+				tint = mix(tint,mix(vec3(rock_luma),face,0.46),0.65)*(0.88+0.22*broad);
+			}
 			float strata = smoothstep(0.51,0.74,shard.g*0.70+broad*0.30);
 			tint *= mix(vec3(0.86,0.93,1.01),vec3(1.10,1.04,0.90),strata);
 		} else if (kind < 5.5) {
