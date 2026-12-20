@@ -24,6 +24,12 @@ var steering := 0.0
 var settled := false
 var panel_state := false
 var m3_hud: RefCounted
+var m4_actions: RefCounted
+var m4_walk: RefCounted
+var m4_menu: Control
+var more_open := false
+var foot_state := false
+var _button_styles: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -37,6 +43,17 @@ func _ready() -> void:
 	panel_state = road.driving
 	if not legacy and road.has_method("android_m3_enabled") and road.android_m3_enabled():
 		m3_hud = preload("res://android_m3_hud.gd").new()
+	if not legacy and road.has_method("android_m4_enabled") and road.android_m4_enabled():
+		m4_actions = preload("res://android_m4_touch_actions.gd").new()
+		m4_walk = preload("res://android_m4_touch_walk.gd").new()
+		foot_state = bool(road.walker.on_foot)
+		m4_menu = preload("res://android_m4_menu.gd").new()
+		m4_menu.setup(road,self)
+		add_child(m4_menu)
+		var mirrors := preload("res://android_m4_mirrors.gd").new()
+		mirrors.name = "M4CabinMirrors"
+		add_child(mirrors)
+		mirrors.setup(road,self)
 	settled = true
 
 func _save() -> void:
@@ -55,16 +72,30 @@ func _notification(what: int) -> void:
 
 func clear_inputs() -> void:
 	fingers.clear()
+	more_open = false
+	if m4_walk != null:
+		m4_walk.clear()
 	wheel_origin = 0.0
 	wheel_target = 0.0
 	steering = 0.0
 	gas_value = 0.0
 	brake_value = 0.0
 
-func _process(_dt: float) -> void:
-	if road.driving != panel_state:
+func _sync_context() -> void:
+	var foot := bool(road.walker.on_foot) if m4_walk != null else false
+	if road.driving != panel_state or foot != foot_state:
 		clear_inputs()
 		panel_state = road.driving
+		foot_state = foot
+
+func walk_movement() -> Vector2:
+	return m4_walk.movement() if m4_walk != null and road.driving and foot_state else Vector2.ZERO
+
+func walk_interacting() -> bool:
+	return m4_walk != null and road.driving and foot_state and m4_walk.interacting()
+
+func _process(_dt: float) -> void:
+	_sync_context()
 	queue_redraw()
 
 func sample(dt: float) -> Vector3:
@@ -96,6 +127,7 @@ func layout() -> Dictionary:
 	var w := size.x / ui_scale()
 	var h := size.y / ui_scale()
 	if not road.driving:
+		if m4_menu != null: return {}
 		var x := (w - 306.0) * 0.5
 		var y := (h - (246.0 if legacy else 303.0)) * 0.5
 		return {
@@ -105,6 +137,14 @@ func layout() -> Dictionary:
 			"quality": Rect2(x + 16, y + 244, 132, 42),
 			"sound": Rect2(x + 158, y + 244, 132, 42),
 		}
+	if m4_walk != null and bool(road.walker.on_foot):
+		var walk_regions: Dictionary = {"pause": Rect2(w - 82, 15, 66, 42)}
+		walk_regions.merge(m4_walk.layout(w,h))
+		return walk_regions
+	if m4_actions != null and more_open:
+		var action_regions: Dictionary = {"m4_close": Rect2(w - 76, 8, 62, 38)}
+		action_regions.merge(m4_actions.layout(w,h))
+		return action_regions
 	var regions := {
 		"pause": Rect2(w - 82, 15, 66, 42),
 		"camera": Rect2(w - 156, 15, 66, 42),
@@ -118,6 +158,13 @@ func layout() -> Dictionary:
 	if m3_hud != null:
 		# Keep the lamp row clear of the cluster on narrow landscape viewports.
 		regions["lights"] = Rect2(w - 304, 15, 66, 42) if w >= 506.0 else Rect2(w - 82, 62, 66, 42)
+	if m4_actions != null:
+		regions["m4_more"] = Rect2(w - (82 if w >= 506 else 155), 64, 66, 42)
+		# Reachable alongside steering, gas, reverse and sequential shifts.
+		var center := w * 0.5
+		regions["hand"] = Rect2(center - 40, h - 53, 80, 44)
+		if not road.sim.assist:
+			regions["clutch"] = Rect2(center - 40, h - 102, 80, 44)
 	if steering_mode == 0:
 		regions["wheel"] = Rect2(22, h - 161, 138, 138)
 	else:
@@ -136,6 +183,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func press_at(index: int, point: Vector2) -> bool:
+	_sync_context()
 	if fingers.has(index):
 		return true
 	var regions := layout()
@@ -148,14 +196,22 @@ func press_at(index: int, point: Vector2) -> bool:
 				return true
 			wheel_origin = point.x
 		fingers[index] = id
+		if m4_walk != null and foot_state and id != "pause":
+			m4_walk.press(self,id,index,point)
 		return true
-	return false
+	return more_open
 
 func drag_at(index: int, point: Vector2) -> bool:
 	if not fingers.has(index):
 		return false
-	if fingers[index] == "wheel":
+	if m4_walk != null and foot_state and fingers[index] != "pause":
+		m4_walk.drag(self,fingers[index],index,point)
+	elif fingers[index] == "wheel":
 		wheel_target = clampf((wheel_origin - point.x) / 59.0, -1.0, 1.0)
+	elif more_open and fingers[index] in ["fuel", "service", "horn"]:
+		var bounds: Rect2 = layout().get(fingers[index],Rect2())
+		if not bounds.has_point(point):
+			fingers[index] = "" # Sliding off ends the hold until a new press.
 	return true
 
 func release_at(index: int, point: Vector2, activate := true) -> bool:
@@ -167,12 +223,31 @@ func release_at(index: int, point: Vector2, activate := true) -> bool:
 		wheel_target = 0.0
 		return true
 	var regions := layout()
-	if not activate or not regions.has(action) or not regions[action].has_point(point):
+	var valid: bool = activate and regions.has(action) and regions[action].has_point(point)
+	if m4_walk != null and foot_state and road.driving and action != "pause":
+		m4_walk.release(self,action,index,point,valid)
+		_sync_context()
+		return true
+	if not valid:
+		return true
+	if action in ["m4_more", "m4_close"]:
+		clear_inputs()
+		more_open = action == "m4_more"
+		queue_redraw()
+		return true
+	if more_open and m4_actions != null:
+		m4_actions.release(self,action)
+		if action in ["more_prev","more_next"]:
+			# No hidden hold may survive a page change.
+			clear_inputs()
+			more_open = true
+		_sync_context()
+		queue_redraw()
 		return true
 	match action:
 		"launch":
 			road.start()
-			if not road.sim.running and road.kit.crank <= 0.0:
+			if road.driving and not road.sim.running and road.kit.crank <= 0.0 and (m4_actions == null or (road.ticks == 0 and not bool(road.walker.on_foot))):
 				road.handle(KEY_I)
 			clear_inputs()
 		"pause":
@@ -208,11 +283,15 @@ func _caption(center: Vector2, caption: String, font_size: int, tint: Color) -> 
 	draw_string(font, center + Vector2(-width * 0.5, font_size * 0.34), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)
 
 func _button(rect: Rect2, caption: String, active: bool, primary := false) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = TINT if primary or active else INK
-	box.border_color = TINT if primary or active else Color("99b9a3af")
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(11)
+	var lit := primary or active
+	if not _button_styles.has(lit):
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = TINT if lit else INK
+		skin.border_color = TINT if lit else Color("99b9a3af")
+		skin.set_border_width_all(1)
+		skin.set_corner_radius_all(11)
+		_button_styles[lit] = skin
+	var box: StyleBoxFlat = _button_styles[lit]
 	draw_style_box(box, rect)
 	_caption(rect.get_center(), caption, 16, INK if primary or active else TEXT)
 
@@ -222,6 +301,7 @@ func _draw() -> void:
 	var regions := layout()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * ui_scale())
 	if not road.driving:
+		if m4_menu != null: return
 		var center := size * (0.5 / ui_scale())
 		if not legacy:
 			center.y -= 28.5
@@ -235,8 +315,23 @@ func _draw() -> void:
 			_button(regions.quality, ["Eco", "Balanced", "Detail"][quality], _held("quality"))
 			_button(regions.sound, "Sound: " + ("Full" if sound_level > 0.8 else ("Soft" if sound_level > 0.0 else "Off")), _held("sound"))
 		return
+	if m4_walk != null and bool(road.walker.on_foot):
+		m4_walk.paint(self,regions)
+		_button(regions.pause,"Pause",_held("pause"))
+		return
+	if m4_actions != null and more_open:
+		draw_rect(Rect2(Vector2.ZERO,size / ui_scale()),Color("#0c1a22f5"))
+		_caption(Vector2(102, 28),"DRIVING CONTROLS", 15, TINT)
+		_button(regions.m4_close,"Close",_held("m4_close"))
+		m4_actions.paint(self,regions)
+		return
 	if m3_hud != null:
 		m3_hud.paint(self, regions)
+		if m4_actions != null:
+			_button(regions.m4_more,"More",_held("m4_more"))
+			_button(regions.hand,"Park brake",_held("hand"))
+			if regions.has("clutch"):
+				_button(regions.clutch,"Clutch",_held("clutch"))
 		return
 	draw_rect(Rect2(15, 15, 174, 54), INK)
 	var speed := roundi(absf(road.sim.speed) * 3.6)

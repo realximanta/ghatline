@@ -115,7 +115,7 @@ var android_environment: Environment
 var android_atmosphere: Node3D
 var android_quality := 1
 const ANDROID_SIZES := [Vector2i(800,360),Vector2i(1040,468),Vector2i(1280,576)]
-var android_drive := OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m1") or OS.get_cmdline_user_args().has("--android-m3")
+var android_drive := OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m1") or OS.get_cmdline_user_args().has("--android-m3") or OS.get_cmdline_user_args().has("--android-m4")
 var capture := OS.get_cmdline_user_args().has("--capture")
 var smoke := OS.get_cmdline_user_args().has("--smoke")
 
@@ -312,6 +312,9 @@ func _apply_vehicle_identity(id: String) -> void:
 		mount.material_override = null
 		mount.basis = _m91_wheel_pose(i)
 	_replace_m91_coachwork(id)
+	if android_m4_enabled() and id == "kaveri":
+		preload("res://android_m3_car.gd").install(self)
+		preload("res://android_m4_car.gd").install(self)
 	kit.motor.stop()
 	kit.motor.stream = Tones.for_profile(id,stock_motor)
 	menu.vehicle_caption.text = "%s    /    %s    /    Keep right" % [vehicle_profile.display_name,Alps.region_title()]
@@ -374,6 +377,12 @@ func set_view() -> void:
 	camera.position = Vector3(0.34,1.21+kit.seat,-1.51) if cockpit else (Vector3(0,1.08,-2.3) if bonnet else Vector3(0,3.1,6.3))
 	camera.rotation = Vector3(-0.06 if cockpit or bonnet else -0.23,0,0)
 	camera.fov = 68 if cockpit else 56
+	# M4 only: frame the car against the vanishing point instead of looking
+	# down on its roof. Do not change the driver's seat, bonnet, or desktop.
+	if not cockpit and not bonnet and (OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m4")):
+		camera.position = Vector3(0,2.12,4.85)
+		camera.rotation.x = -0.145
+		camera.fov = 57.0
 	if accessible.steady: accessible.update_view()
 
 func _mechanical_start() -> bool:
@@ -435,14 +444,14 @@ func _toggle_walk() -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		var fallback:=rig.fallback_pad()
-		var parking := Input.is_key_pressed(action_keys[5]) or (fallback>=0 and Input.is_joy_button_pressed(fallback,JOY_BUTTON_RIGHT_STICK))
+		var parking := Input.is_key_pressed(action_keys[5]) or _android_held("hand") or (fallback>=0 and Input.is_joy_button_pressed(fallback,JOY_BUTTON_RIGHT_STICK))
 		if walker.try_exit(sim,terrain.active,parking,_walk_blocked):
 			_stop_rig_feedback()
 			rig.reset_latches()
 			kit.door_open = true
 			_walk_view()
 			foot_camera.make_current()
-			if DisplayServer.get_name() != "headless":
+			if not OS.has_feature("android") and DisplayServer.get_name() != "headless":
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	walk_notice = walker.message
 	walk_notice_time = 3.0
@@ -545,7 +554,10 @@ func _ready() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
+	var driving_sky := Sky.new()
+	if android_m4_enabled():
+		driving_sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = driving_sky
 	var atmosphere := ProceduralSkyMaterial.new()
 	atmosphere.sky_top_color = Color("377cae")
 	atmosphere.sky_horizon_color = Color("e4ebdf")
@@ -589,6 +601,8 @@ func _ready() -> void:
 	status_mechanical.modulate = Color("fcefca")
 	if android_m3_enabled():
 		preload("res://android_m3_world.gd").attach(terrain)
+	if android_m4_enabled():
+		preload("res://android_m4_world.gd").attach(terrain)
 	terrain.load_at(0,1,true)
 	build_car()
 	foot_camera.fov = 68.0
@@ -718,7 +732,7 @@ func _setup_android_drive() -> void:
 	enforcement.enabled = false
 	precipitation.set_enabled(false)
 	weather.set_preset("Clear",true)
-	weather.set_hour(16.5 if OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m3") else 15.0)
+	weather.set_hour(16.5 if android_m3_enabled() else 15.0)
 	weather.set_day_length(0.0)
 	_refresh_climate()
 	var layer := CanvasLayer.new()
@@ -727,27 +741,41 @@ func _setup_android_drive() -> void:
 	android_touch = preload("res://android_touch.gd").new()
 	android_touch.road = self
 	layer.add_child(android_touch)
+	if android_m4_enabled():
+		var guide := preload("res://android_m4_navigation.gd").new()
+		guide.name = "MobileNavigation"
+		guide.setup(self,android_touch)
+		android_touch.add_child(guide)
 	if android_m3_enabled():
-		android_atmosphere = preload("res://android_m3_atmosphere.gd").new()
+		android_atmosphere = preload("res://android_m4_atmosphere.gd").new() if android_m4_enabled() else preload("res://android_m3_atmosphere.gd").new()
 		add_child(android_atmosphere)
 		android_atmosphere.bind(android_environment, body)
 		preload("res://android_m3_car.gd").install(self)
+		if OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m4"):
+			preload("res://android_m4_car.gd").install(self)
 		kit.mobile_lamp_emission = true
 	if not OS.get_cmdline_user_args().has("--android-legacy-m1"):
 		kit.use_stock_motor = false
 		android_sound = preload("res://android_sound.gd").new()
 		add_child(android_sound)
 		apply_android_graphics(android_touch.quality)
+	if android_m4_enabled():
+		preload("res://android_m4_world_options.gd").restore(self)
 	if OS.has_feature("android"):
 		Engine.max_fps = 30
 
 func android_m3_enabled() -> bool:
-	return OS.get_cmdline_user_args().has("--android-m3") or OS.has_feature("android")
+	return OS.get_cmdline_user_args().has("--android-m3") or android_m4_enabled()
+
+func android_m4_enabled() -> bool:
+	return OS.has_feature("android") or OS.get_cmdline_user_args().has("--android-m4")
 
 func apply_android_graphics(choice: int) -> void:
 	if not android_drive or android_sun == null:
 		return
 	android_quality = clampi(choice, 0, ANDROID_SIZES.size()-1)
+	if android_m4_enabled():
+		precipitation.budget = preload("res://android_m4_world_options.gd").particle_budget(android_quality)
 	get_window().content_scale_size = ANDROID_SIZES[android_quality]
 	# The full logical viewport scales independent of the control layout.
 	if android_atmosphere != null:
@@ -756,8 +784,8 @@ func apply_android_graphics(choice: int) -> void:
 	android_sun.shadow_enabled = android_quality > 0
 	android_sun.directional_shadow_max_distance = 44.0 if android_quality == 1 else 72.0
 	android_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	android_sun.shadow_bias = 0.12
-	android_sun.shadow_normal_bias = 1.0
+	android_sun.shadow_bias = 0.32 if android_m4_enabled() else 0.12
+	android_sun.shadow_normal_bias = 1.65 if android_m4_enabled() else 1.0
 	camera.far = 320.0 if android_quality == 0 else (420.0 if android_quality == 1 else 530.0)
 
 func _weather_index(settings: ConfigFile, key: String, last: int, fallback: int) -> int:
@@ -806,6 +834,8 @@ func _save_climate() -> void:
 
 func _refresh_climate() -> void:
 	weather_sky.apply(weather.snapshot())
+	if android_atmosphere != null and android_atmosphere.has_method("apply_weather"):
+		android_atmosphere.apply_weather(weather.snapshot(), android_sun)
 	terrain.ground_material.set_shader_parameter("scenic_wetness",weather.wetness)
 	terrain.ground_material.set_shader_parameter("scenic_snow",weather.snow_cover)
 	terrain.ground_material.set_shader_parameter("scenic_wind",weather.wind)
@@ -1007,7 +1037,7 @@ func start() -> void:
 	if not android_drive:
 		hud.show()
 	driving = true
-	if walker.on_foot and DisplayServer.get_name() != "headless":
+	if walker.on_foot and not OS.has_feature("android") and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
@@ -1023,7 +1053,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if walker.on_foot and event is InputEventMouseMotion:
-		if driving:
+		if driving and not OS.has_feature("android"):
 			walker.look(-event.relative.x*0.003,-event.relative.y*0.003)
 			_walk_view()
 		return
@@ -1168,6 +1198,9 @@ func reset() -> void:
 		place(pump)
 		sim.position += Alps.right(pump)*11
 
+func _android_held(action: String) -> bool:
+	return android_m4_enabled() and android_touch != null and android_touch._held(action)
+
 func _physics_process(dt: float) -> void:
 	if not driving:
 		return
@@ -1181,8 +1214,8 @@ func _physics_process(dt: float) -> void:
 		drive = 1
 	ticks += 1
 	var brake := float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_SPACE))
-	var clutch := float(Input.is_key_pressed(action_keys[4]))
-	var hand := Input.is_key_pressed(action_keys[5])
+	var clutch := float(Input.is_key_pressed(action_keys[4]) or _android_held("clutch"))
+	var hand := Input.is_key_pressed(action_keys[5]) or _android_held("hand")
 	var keyboard:=rig.smooth_keys(drive,brake,dt)
 	drive=keyboard.x
 	brake=keyboard.y
@@ -1226,6 +1259,8 @@ func _physics_process(dt: float) -> void:
 		hand = true
 		var movement := Vector2(float(Input.is_key_pressed(action_keys[3]) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(action_keys[2]) or Input.is_key_pressed(KEY_LEFT)),
 			float(Input.is_key_pressed(action_keys[0]) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_DOWN)))
+		if android_m4_enabled() and android_touch != null:
+			movement = (movement + android_touch.walk_movement()).limit_length(1.0)
 		walker.step(dt,movement,sim,terrain.active,_walk_blocked)
 		_walk_view()
 	if not _is_expansion():
@@ -1282,7 +1317,9 @@ func _physics_process(dt: float) -> void:
 	weather_audio.update_weather(dt,weather.rain*_weather_exposure,weather.snow*_weather_exposure,
 		weather.fog,weather.wind*lerpf(0.14,1.0,_weather_exposure))
 	_step_roads(dt, previous_pos, Alps.station(sim.position))
-	var fill := Input.is_key_pressed(KEY_F)
+	var fill := Input.is_key_pressed(KEY_F) or _android_held("fuel")
+	if android_m4_enabled() and android_touch != null and walker.on_foot:
+		fill = fill or android_touch.walk_interacting()
 	if walker.on_foot and (not fill or not _on_foot_at_pump()):
 		walk_fuel_selected = false
 	var previous_fuel: float = nav.fuel
@@ -1305,13 +1342,13 @@ func _physics_process(dt: float) -> void:
 		if school.step(dt,previous_pos,sim.position,sim.speed,sim.running,sim.gear,drive,brake,steer,float(traffic.clock),walker.on_foot):
 			career.record_completion("driving_school")
 			_save_mode()
-	_service_tick(dt,not walker.on_foot and Input.is_key_pressed(KEY_Y))
+	_service_tick(dt,not walker.on_foot and (Input.is_key_pressed(KEY_Y) or _android_held("service")))
 	terrain.load_at(s,nav.direction)
 	sim.log_tick()
-	kit.update(dt,sim,brake,not walker.on_foot and Input.is_key_pressed(KEY_G))
+	kit.update(dt,sim,brake,not walker.on_foot and (Input.is_key_pressed(KEY_G) or _android_held("horn")))
 	if android_sound != null:
 		android_sound.sound_level = android_touch.sound_level
-		android_sound.update_sound(dt, sim.running, kit.crank > 0.0, sim.rpm, sim.throttle, sim.speed, sim.surface, cockpit)
+		android_sound.update_sound(dt, sim.running, kit.crank > 0.0, sim.rpm, sim.throttle, sim.speed, sim.surface, cockpit, android_sound.peaks(sim.slip), sim.vehicle_id)
 	for lamp in brake_lamps:
 		lamp.albedo_color = Color(2.8,0.16,0.06) if brake>0 else Color("a32317")
 
@@ -1331,7 +1368,7 @@ func _physics_process(dt: float) -> void:
 		get_tree().quit(0 if body.position.z < -8 and sim.rpm > 2500 and sim.running and camera.current else 5)
 
 func _process(delta: float) -> void:
-	mode_hud.visible = mode_id != "free_roam" and driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
+	mode_hud.visible = not android_m4_enabled() and mode_id != "free_roam" and driving and not walker.on_foot and remap < 0 and nav.mode != 1 and not capture
 	if mode_hud.visible:
 		mode_hud.text = career.summary() if mode_id == "career" else (school.hud_text() if mode_id == "driving_school" else objectives.summary())
 		if mode_id in ["road_trip","off_road"] and not trip_store.warning.is_empty():
@@ -1343,7 +1380,7 @@ func _process(delta: float) -> void:
 	walk_hud.visible = driving and walker.on_foot
 	if walk_hud.visible:
 		var offer := "" if _is_expansion() else passengers.prompt(true,walker.position,sim.position,sim.speed)
-		walk_hud.text = "ON FOOT  |  WASD / arrows  •  P enter  •  F interact"
+		walk_hud.text = "ON FOOT  |  Walk with left stick  •  Swipe right to look" if android_m4_enabled() else "ON FOOT  |  WASD / arrows  •  P enter  •  F interact"
 		if not offer.is_empty():
 			walk_hud.text += "\n" + offer
 		if walk_notice_time > 0.0 and not walk_notice.is_empty():

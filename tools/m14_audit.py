@@ -34,6 +34,15 @@ REVIEWED_ART = {
     "game/visual/alpine_cirrus.png": ("0612bd2f51633151dd2aea38be48e35776ec471516e26c382e9a178a980b7493",
                                      "game/visual/source/bake_cirrus.py"),
 }
+# Android M4 source is public. Only this explicitly redistributable inventory is accepted.
+REVIEWED_EXTERNAL = {
+    "game/visual/mobile/alpine_day_sky.jpg": ("8f6bbb64cfce734970177d0b7dd90e24fda42c94f7ab80407b5f5dcf4d9cef9e", "docs/assets/android-m4-sky.md", "Greg Zaal and Jarod Guest"),
+    "game/visual/m4/asphalt_01.jpg": ("43e3de11e60cc91ad0870f8ea8104305f17d46957d16f05543b71832176a9a3a", "docs/assets/M4-TERRAIN.md", "Poly Haven"),
+    "game/visual/m4/rock_face_03.jpg": ("cb0bc16324dffacaccdd90834b7ff097f16e8e0b33df67d8fa19d737ada67eb2", "docs/assets/M4-TERRAIN.md", "Poly Haven"),
+    "game/audio/m4/idle.wav": ("fcd57696794fbcf7b883103c89c48c079dd48b4ee805aedd4a9b68c59bd4a7e7", "docs/audio/android-m4-stock.md", "seth-m"),
+    "game/audio/m4/under_load.wav": ("82180a74d5fbf7233472d5e693d767bb65b6e6f45647d85eb0aa1ccd5ba1739f", "docs/audio/android-m4-stock.md", "domasx2"),
+    "game/audio/m4/tyre_scrub.wav": ("65e8b794e30c7db4aec092bfdaff0016ca646c7a55f43ab7cac9a5d5bdc24c37", "docs/audio/android-m4-stock.md", "Dorian CLAIR"),
+}
 DOCS = {"ASSETS.md": "ASSETS.md", "THIRD-PARTY.md": "docs/release/THIRD-PARTY.md",
         "M14-WINDOWS.md": "docs/release/M14-WINDOWS.md"}
 SOURCE_EXCEPTIONS = {"game/project.godot", "game/export_presets.cfg", "game/visual/source/bake_cirrus.py"}
@@ -64,6 +73,16 @@ def source_audit(root):
         if not (root / generator).is_file() or rel not in register or digest(path) != expected:
             raise AuditError(f"Unregistered, stale, or changed visual asset: {rel}")
         assets.append({"path": rel, "sha256": expected, "source": generator, "creator": "GHATLINE project"})
+    for rel, (expected, provenance, creator) in sorted(REVIEWED_EXTERNAL.items()):
+        path = root / rel
+        source = root / provenance
+        if not path.is_file() or not source.is_file() or rel not in register:
+            raise AuditError(f"Missing reviewed media or provenance: {rel}")
+        if expected not in source.read_text(encoding="utf-8") or digest(path) != expected:
+            raise AuditError(f"Changed reviewed media or provenance: {rel}")
+        assets.append({"path": rel, "sha256": expected, "source": provenance,
+                       "creator": creator, "license": "CC0-1.0"})
+    audited_media = REVIEWED_ART.keys() | REVIEWED_EXTERNAL.keys()
     for p in sorted((root / "game").rglob("*")):
         relative = p.relative_to(root)
         if ".godot" in relative.parts:
@@ -73,8 +92,8 @@ def source_audit(root):
             raise AuditError(f"Unreviewed link or plug-in: {rel}")
         if not p.is_file():
             continue
-        if (rel in REVIEWED_ART or rel in SOURCE_EXCEPTIONS or
-            (rel.endswith(".import") and rel.removesuffix(".import") in REVIEWED_ART) or
+        if (rel in audited_media or rel in SOURCE_EXCEPTIONS or
+            (rel.endswith(".import") and rel.removesuffix(".import") in audited_media) or
             p.suffix in {".gd", ".gdshader", ".tscn"} or
             (p.suffix == ".uid" and p.with_suffix("").is_file())
         ):

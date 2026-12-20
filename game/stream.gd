@@ -21,6 +21,7 @@ var target := []
 var built := 0
 var settled_skips := 0
 var mobile_surface_detail := false
+var mobile_alpine_relief := false
 
 func _init() -> void:
 	material.vertex_color_use_as_albedo = true
@@ -125,15 +126,19 @@ func load_at(s: float,direction := 1,instant := false) -> void:
 			break
 		var data := Cell.new()
 		if instant:
-			data.build(key,mobile_surface_detail)
+			data.build(key,mobile_surface_detail,mobile_alpine_relief)
 			install(key,data)
 		else:
-			pending[key] = [WorkerThreadPool.add_task(data.build.bind(key,mobile_surface_detail)),data]
+			pending[key] = [WorkerThreadPool.add_task(data.build.bind(key,mobile_surface_detail,mobile_alpine_relief)),data]
 			peak_jobs = maxi(peak_jobs,pending.size())
 
 func _exit_tree() -> void:
 	for pair in pending.values():
 		WorkerThreadPool.wait_for_task_completion(pair[0])
+	pending.clear()
+	if mobile_alpine_relief and ground_material != null:
+		ground_material.set_shader_parameter("m4_asphalt", null)
+		ground_material.set_shader_parameter("m4_rock", null)
 
 var collision_wheel := -1
 var collision_speed := 0.0

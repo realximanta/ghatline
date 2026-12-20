@@ -25,3 +25,19 @@
 - The M2 physical test passed per owner. PR #26's Android CI passed; its independently failing Windows package audit lacked the documented Android SVG. The fix pins that exact file and keeps the strict audit.
 - M3 is a separate draft based on Android M2. It keeps the M2 touch profile and audio, adds a mobile-only scene/HUD pass, and uses a separate package ID so the owner can compare M2 and M3 side by side.
 - Run Android Playtest CI and use docs/testing/android-m3.md for the physical gate. Do not merge or publish without approval.
+
+## Android M4 — Alpine realism and touch gameplay
+- The owner passed M3 on the vivo Y11 5G but requested a larger visual jump.
+  M4 is draft PR #28 on the tested M3 branch, not a change to the Windows release.
+- Independent engine review retained Godot 4.8 Compatibility. A renderer or
+  engine change is not required for the new road cut, textures, cloud sky,
+  relief, car finishing or audio. CC0 asset sources and exact hashes are in
+  ASSETS.md and its linked provenance files.
+- Android supports the shared garage, region and game mode selection, weather
+  and Val Sera traffic controls, driving instruments, walking, routes, fuel
+  and repair without a keyboard. Adapt Windows behavior, not Windows-only FFB.
+- Use Android playtest CI to compare both views at two matched Val Sera
+  positions; verify the signed ARM64 package and no INTERNET permission.
+  Keep 30 FPS a target pending the actual phone run.
+- For the vivo acceptance route, see docs/testing/android-m4.md. Do not merge,
+  tag or publish unless the owner explicitly approves.
