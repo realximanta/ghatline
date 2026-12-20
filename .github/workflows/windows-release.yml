@@ -1,0 +1,105 @@
+name: GHATLINE Windows v1.0.0 release
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/windows-release.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-release.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ghatline-windows-v1-release
+  cancel-in-progress: false
+env:
+  TAG: v1.0.0
+  SOURCE_SHA: ea323eab43b1229a33e462687387970f505f8793
+  BUILD_RUN: '50525079366'
+  ARTIFACT_ID: '17324606912'
+  ZIP_SHA256: 033ce36629f7c9149e447804923712f5a97b0c314f93569d8718c997bac04ba5
+  GH_REPO: ${{ github.repository }}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Verify the tested Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" --jq '.head_branch + ":" + .head_sha + ":" + .conclusion')" = "main:$SOURCE_SHA:success"
+          test "$(gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" --jq '.name + ":" + (.workflow_run.id|tostring) + ":" + .digest')" = "GHATLINE-M14-Windows-x64-candidate:$BUILD_RUN:sha256:$ZIP_SHA256"
+          zip="GHATLINE-$TAG-Windows-x64.zip"
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > "$zip"
+          printf '%s  %s\n' "$ZIP_SHA256" "$zip" > "$zip.sha256"
+          sha256sum -c "$zip.sha256"
+          unzip -tq "$zip"
+          unzip -p "$zip" CANDIDATE.txt | grep -Fx "Source commit: $SOURCE_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-windows-release-files
+          path: |
+            GHATLINE-v1.0.0-Windows-x64.zip
+            GHATLINE-v1.0.0-Windows-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-windows-release-files
+      - name: Attach the ZIP and checksum before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="repos/$GH_REPO"
+          zip="GHATLINE-$TAG-Windows-x64.zip"
+          test "$(sha256sum "$zip" | cut -d' ' -f1)" = "$ZIP_SHA256"
+          sha256sum -c "$zip.sha256"
+          release=$(gh api --paginate --slurp "$base/releases?per_page=100" | jq -c --arg tag "$TAG" '
+            [ .[][] | select(.tag_name == $tag or (.draft and .name == "GHATLINE v1.0.0 · Windows x64")) ] as $all
+            | ([$all[] | select(.draft == false)] | first)
+              // ([$all[] | select((.html_url // "") | endswith("untagged-bceddc25a0ef318ecdae"))] | first)
+              // ($all | if length <= 1 then first else error("Multiple matching drafts") end)
+              // empty')
+          if [ -z "$release" ]; then
+            release=$(gh api --method POST "$base/releases" -f tag_name="$TAG" -f target_commitish="$SOURCE_SHA" -f name="GHATLINE v1.0.0 · Windows x64" -f body="First Windows release. Extract the ZIP and run Ghatline.exe. See PLAY.txt for controls. This offline driving simulator includes four cars, three Alpine regions, and five driving modes." -F draft=true)
+          fi
+          id=$(jq -er '.id | select(type == "number")' <<<"$release")
+          if [ "$(jq -r .draft <<<"$release")" = false ]; then
+            test "$(jq -r .tag_name <<<"$release")" = "$TAG"
+          fi
+          for file in "$zip" "$zip.sha256"; do
+            hash="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            size=$(wc -c < "$file" | tr -d '[:space:]')
+            existing=$(gh api --paginate --slurp "$base/releases/$id/assets?per_page=100" | jq -c --arg name "$file" '[.[][] | select(.name == $name)] | first // empty')
+            if [ -n "$existing" ]; then
+              if jq -e --arg hash "$hash" --argjson size "$size" '.state=="uploaded" and .digest==$hash and .size==$size' <<<"$existing" >/dev/null; then
+                continue
+              fi
+              if jq -e '.state=="starter" and .size==0' <<<"$existing" >/dev/null; then
+                gh api --method DELETE "$base/releases/assets/$(jq -er .id <<<"$existing")"
+              else
+                echo "Refusing to overwrite a different existing release asset: $file" >&2
+                exit 1
+              fi
+            fi
+            curl --silent --show-error --fail-with-body --max-time 300 -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary "@$file" \
+              "https://uploads.github.com/repos/$GH_REPO/releases/$id/assets?name=$file" \
+              | jq -e --arg hash "$hash" --argjson size "$size" '.state=="uploaded" and .digest==$hash and .size==$size' >/dev/null
+          done
+          if [ "$(jq -r .draft <<<"$release")" = true ]; then
+            gh api --method PATCH "$base/releases/$id" -f tag_name="$TAG" -f target_commitish="$SOURCE_SHA" -F draft=false -F prerelease=false -f make_latest=true --jq '.html_url'
+          fi
+          gh api "$base/releases/tags/$TAG" --jq '.html_url, (.assets[] | select(.state == "uploaded") | .browser_download_url)'
