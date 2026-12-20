@@ -441,14 +441,14 @@ func _toggle_walk() -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		var fallback:=rig.fallback_pad()
-		var parking := Input.is_key_pressed(action_keys[5]) or (fallback>=0 and Input.is_joy_button_pressed(fallback,JOY_BUTTON_RIGHT_STICK))
+		var parking := Input.is_key_pressed(action_keys[5]) or _android_held("hand") or (fallback>=0 and Input.is_joy_button_pressed(fallback,JOY_BUTTON_RIGHT_STICK))
 		if walker.try_exit(sim,terrain.active,parking,_walk_blocked):
 			_stop_rig_feedback()
 			rig.reset_latches()
 			kit.door_open = true
 			_walk_view()
 			foot_camera.make_current()
-			if DisplayServer.get_name() != "headless":
+			if not OS.has_feature("android") and DisplayServer.get_name() != "headless":
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	walk_notice = walker.message
 	walk_notice_time = 3.0
@@ -1022,7 +1022,7 @@ func start() -> void:
 	if not android_drive:
 		hud.show()
 	driving = true
-	if walker.on_foot and DisplayServer.get_name() != "headless":
+	if walker.on_foot and not OS.has_feature("android") and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
@@ -1038,7 +1038,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if walker.on_foot and event is InputEventMouseMotion:
-		if driving:
+		if driving and not OS.has_feature("android"):
 			walker.look(-event.relative.x*0.003,-event.relative.y*0.003)
 			_walk_view()
 		return
@@ -1183,6 +1183,9 @@ func reset() -> void:
 		place(pump)
 		sim.position += Alps.right(pump)*11
 
+func _android_held(action: String) -> bool:
+	return android_m4_enabled() and android_touch != null and android_touch._held(action)
+
 func _physics_process(dt: float) -> void:
 	if not driving:
 		return
@@ -1196,8 +1199,8 @@ func _physics_process(dt: float) -> void:
 		drive = 1
 	ticks += 1
 	var brake := float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_SPACE))
-	var clutch := float(Input.is_key_pressed(action_keys[4]))
-	var hand := Input.is_key_pressed(action_keys[5])
+	var clutch := float(Input.is_key_pressed(action_keys[4]) or _android_held("clutch"))
+	var hand := Input.is_key_pressed(action_keys[5]) or _android_held("hand")
 	var keyboard:=rig.smooth_keys(drive,brake,dt)
 	drive=keyboard.x
 	brake=keyboard.y
@@ -1241,6 +1244,8 @@ func _physics_process(dt: float) -> void:
 		hand = true
 		var movement := Vector2(float(Input.is_key_pressed(action_keys[3]) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(action_keys[2]) or Input.is_key_pressed(KEY_LEFT)),
 			float(Input.is_key_pressed(action_keys[0]) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(action_keys[1]) or Input.is_key_pressed(KEY_DOWN)))
+		if android_m4_enabled() and android_touch != null:
+			movement = (movement + android_touch.walk_movement()).limit_length(1.0)
 		walker.step(dt,movement,sim,terrain.active,_walk_blocked)
 		_walk_view()
 	if not _is_expansion():
@@ -1297,7 +1302,9 @@ func _physics_process(dt: float) -> void:
 	weather_audio.update_weather(dt,weather.rain*_weather_exposure,weather.snow*_weather_exposure,
 		weather.fog,weather.wind*lerpf(0.14,1.0,_weather_exposure))
 	_step_roads(dt, previous_pos, Alps.station(sim.position))
-	var fill := Input.is_key_pressed(KEY_F)
+	var fill := Input.is_key_pressed(KEY_F) or _android_held("fuel")
+	if android_m4_enabled() and android_touch != null and walker.on_foot:
+		fill = fill or android_touch.walk_interacting()
 	if walker.on_foot and (not fill or not _on_foot_at_pump()):
 		walk_fuel_selected = false
 	var previous_fuel: float = nav.fuel
@@ -1320,10 +1327,10 @@ func _physics_process(dt: float) -> void:
 		if school.step(dt,previous_pos,sim.position,sim.speed,sim.running,sim.gear,drive,brake,steer,float(traffic.clock),walker.on_foot):
 			career.record_completion("driving_school")
 			_save_mode()
-	_service_tick(dt,not walker.on_foot and Input.is_key_pressed(KEY_Y))
+	_service_tick(dt,not walker.on_foot and (Input.is_key_pressed(KEY_Y) or _android_held("service")))
 	terrain.load_at(s,nav.direction)
 	sim.log_tick()
-	kit.update(dt,sim,brake,not walker.on_foot and Input.is_key_pressed(KEY_G))
+	kit.update(dt,sim,brake,not walker.on_foot and (Input.is_key_pressed(KEY_G) or _android_held("horn")))
 	if android_sound != null:
 		android_sound.sound_level = android_touch.sound_level
 		android_sound.update_sound(dt, sim.running, kit.crank > 0.0, sim.rpm, sim.throttle, sim.speed, sim.surface, cockpit, android_sound.peaks(sim.slip), sim.vehicle_id)
@@ -1358,7 +1365,7 @@ func _process(delta: float) -> void:
 	walk_hud.visible = driving and walker.on_foot
 	if walk_hud.visible:
 		var offer := "" if _is_expansion() else passengers.prompt(true,walker.position,sim.position,sim.speed)
-		walk_hud.text = "ON FOOT  |  WASD / arrows  •  P enter  •  F interact"
+		walk_hud.text = "ON FOOT  |  Walk with left stick  •  Swipe right to look" if android_m4_enabled() else "ON FOOT  |  WASD / arrows  •  P enter  •  F interact"
 		if not offer.is_empty():
 			walk_hud.text += "\n" + offer
 		if walk_notice_time > 0.0 and not walk_notice.is_empty():

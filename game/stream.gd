@@ -135,6 +135,10 @@ func load_at(s: float,direction := 1,instant := false) -> void:
 func _exit_tree() -> void:
 	for pair in pending.values():
 		WorkerThreadPool.wait_for_task_completion(pair[0])
+	pending.clear()
+	if mobile_alpine_relief and ground_material != null:
+		ground_material.set_shader_parameter("m4_asphalt", null)
+		ground_material.set_shader_parameter("m4_rock", null)
 
 var collision_wheel := -1
 var collision_speed := 0.0

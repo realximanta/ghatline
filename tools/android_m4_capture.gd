@@ -107,5 +107,8 @@ func _run() -> void:
 		if views[0].get_data() == views[1].get_data():
 			_fail("Camera switch produced duplicate frames.")
 			return
+	road.queue_free()
+	await process_frame
+	await process_frame
 	print("GHATLINE_ANDROID_M4_CAPTURE_OK 4 ", "M4" if m4 else "M3", " ", RenderingServer.get_video_adapter_name())
 	quit(0)
