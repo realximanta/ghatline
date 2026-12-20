@@ -33,7 +33,15 @@ while IFS= read -r -d '' file; do
     game/visual/ground_material.gd.uid|game/visual/alpine_trees.gd.uid|game/visual/alpine_houses.gd.uid|game/visual/ground.gdshader.uid|\
     game/visual/surface_tile.png|game/visual/surface_tile.png.import|\
     game/visual/alpine_cirrus.png|game/visual/alpine_cirrus.png.import|game/visual/source/bake_cirrus.py) ;;
-    game/android_icon.svg|game/android_icon.svg.import) ;;
+    game/android_icon.svg|game/android_icon.svg.import|\
+    game/visual/android_m4_lacquer.gdshader|game/visual/android_m4_lacquer.gdshader.uid|\
+    game/visual/mobile/alpine_day_sky.gdshader|game/visual/mobile/alpine_day_sky.gdshader.uid|\
+    game/visual/mobile/alpine_day_sky.jpg|game/visual/mobile/alpine_day_sky.jpg.import|\
+    game/visual/m4/asphalt_01.jpg|game/visual/m4/asphalt_01.jpg.import|\
+    game/visual/m4/rock_face_03.jpg|game/visual/m4/rock_face_03.jpg.import|\
+    game/audio/m4/idle.wav|game/audio/m4/idle.wav.import|\
+    game/audio/m4/under_load.wav|game/audio/m4/under_load.wav.import|\
+    game/audio/m4/tyre_scrub.wav|game/audio/m4/tyre_scrub.wav.import) ;;
     game/visual/*) echo "Unreviewed M6.1 visual asset: $file" >&2; exit 1 ;;
     *.gd|*.uid|*.tscn|game/project.godot|game/export_presets.cfg) ;;
     *) echo "Unreviewed game file: $file" >&2; exit 1 ;;

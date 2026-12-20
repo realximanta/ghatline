@@ -77,7 +77,7 @@ jobs:
           grep -Ex 'GHATLINE_ANDROID_M4_CAR_OK .+' android-m4-car.log
           grep -Fx 'GHATLINE_ANDROID_M4_AUDIO_OK 21' android-m4-audio.log
           grep -Fx 'GHATLINE_ANDROID_M4_SKY 14 checks; 0 failures' android-m4-atmosphere.log
-          for suite in touch_shell touch_walk actions garage modes menu world_options navigation open_world; do
+          for suite in touch_shell touch_walk actions garage modes menu world_options navigation open_world perf mirrors; do
             XDG_DATA_HOME="$RUNNER_TEMP/android-m4-$suite" timeout 100 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m4_${suite}_test.gd" -- --android-m4 2>&1 | tee "android-m4-$suite.log"
             if grep -E '^(SCRIPT ERROR|ERROR):' "android-m4-$suite.log"; then exit 1; fi
           done
@@ -90,6 +90,9 @@ jobs:
           grep -Fx 'GHATLINE_ANDROID_M4_WORLD_OPTIONS_OK 22' android-m4-world_options.log
           grep -Fx 'GHATLINE_ANDROID_M4_NAV_OK 28 checks, 0 failures' android-m4-navigation.log
           grep -Fx 'GHATLINE_ANDROID_M4_OPEN_WORLD_OK 15' android-m4-open_world.log
+          grep -Fx 'GHATLINE_ANDROID_M4_PERF_OK 12' android-m4-perf.log
+          grep -Fx 'Android M4 cockpit mirrors/wipers: 16 checks, 0 failures' android-m4-mirrors.log
+          python3 tools/android_m4_apk_audit_test.py
           python3 tools/m14_audit.py --source-only
           python3 tools/m14_audit_test.py
           timeout 60 godot --headless --path game --fixed-fps 60 -- --smoke 2>&1 | tee desktop-test.log
@@ -128,6 +131,7 @@ jobs:
           test -s "$apk"
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.1.0"
           "$tools/apksigner" verify --verbose "$apk"
+          python3 tools/android_m4_apk_audit.py "$apk"
           "$tools/aapt" dump badging "$apk" > "$out/APK-info.txt"
           grep -F "package: name='io.github.realximanta.ghatline.playtest.m4' versionCode='4' versionName='0.4.0-m4'" "$out/APK-info.txt"
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$out/APK-info.txt"
@@ -135,6 +139,8 @@ jobs:
           printf 'Source commit: %s\n' "$(git rev-parse HEAD)" >> "$out/APK-info.txt"
           (cd "$out" && sha256sum GHATLINE-Android-M4-arm64.apk > SHA256SUMS.txt)
           cp docs/testing/android-m4.md "$out/PLAYTEST.md"
+          cp docs/testing/android-m4-frame-test.md "$out/FRAME-TEST.md"
+          cat docs/assets/M4-TERRAIN.md docs/assets/android-m4-sky.md docs/audio/android-m4-stock.md > "$out/MEDIA-CREDITS.md"
       - name: Fetch the tested M3 source for matched comparison
         uses: actions/checkout@v4
         with:

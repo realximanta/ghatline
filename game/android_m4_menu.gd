@@ -102,6 +102,10 @@ func _ready() -> void:
 	_reflow()
 	visible = not bool(road.driving)
 	refresh()
+	var frame_test := preload("res://android_m4_perf.gd").new()
+	frame_test.name = "FrameTest"
+	frame_test.setup(road)
+	add_child(frame_test)
 
 func _rect(node: Control, x: float, y: float, w: float, h: float) -> void:
 	node.position = Vector2(x,y)

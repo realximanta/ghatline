@@ -50,6 +50,10 @@ func _ready() -> void:
 		m4_menu = preload("res://android_m4_menu.gd").new()
 		m4_menu.setup(road,self)
 		add_child(m4_menu)
+		var mirrors := preload("res://android_m4_mirrors.gd").new()
+		mirrors.name = "M4CabinMirrors"
+		add_child(mirrors)
+		mirrors.setup(road,self)
 	settled = true
 
 func _save() -> void:
