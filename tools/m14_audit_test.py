@@ -17,7 +17,7 @@ class Candidate(unittest.TestCase):
         self.root = Path(tmp.name)
         self.out = self.root / "out"
         self.out.mkdir()
-        for asset, (_, generator) in a.RASTERS.items():
+        for asset, (_, generator) in a.REVIEWED_ART.items():
             for path in [asset, generator]:
                 (self.root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(a.ROOT / path, self.root / path)
@@ -47,7 +47,9 @@ class Candidate(unittest.TestCase):
     def test_clean_report(self):
         result = self.report()
         self.assertEqual(set(result["native_components"]), {"Ghatline.exe", "GhatlineWheel.exe"})
-        self.assertEqual(len(result["art"]), 2)
+        self.assertEqual({item["path"] for item in result["art"]}, {
+            "game/visual/surface_tile.png", "game/visual/alpine_cirrus.png", "game/android_icon.svg",
+        })
         self.assertIn("owner", result["acceptance"]["publication"])
 
     def test_new_asset(self):
@@ -61,8 +63,26 @@ class Candidate(unittest.TestCase):
         with self.assertRaisesRegex(a.AuditError, "plug-in"):
             self.report()
 
+    def test_reviewed_vector_and_import_sidecar(self):
+        (self.root / "game/android_icon.svg.import").write_text("fixture import metadata")
+        self.report()
+
+    def test_unreviewed_vector_and_import_sidecar(self):
+        for name in ("other.svg", "other.svg.import"):
+            with self.subTest(name=name):
+                p = self.root / "game" / name
+                p.write_text("unreviewed")
+                with self.assertRaisesRegex(a.AuditError, "Unreviewed distributable"):
+                    self.report()
+                p.unlink()
+
+    def test_changed_vector(self):
+        (self.root / "game/android_icon.svg").write_text("<svg/>")
+        with self.assertRaisesRegex(a.AuditError, "visual asset"):
+            self.report()
+
     def test_changed_texture(self):
-        (self.root / next(iter(a.RASTERS))).write_bytes(b"wrong")
+        (self.root / "game/visual/surface_tile.png").write_bytes(b"wrong")
         with self.assertRaisesRegex(a.AuditError, "visual asset"):
             self.report()
 
