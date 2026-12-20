@@ -4,7 +4,7 @@
 
 **Indian-inspired cars. Alpine passes.** An offline Windows driving simulator where a wet descent, a sharp bend, and a missed downshift all ask something different of you.
 
-[**Windows playtest builds**](https://github.com/realximanta/ghatline/actions/workflows/compat.yml?query=branch%3Amain) · [**Controls**](./tools/PLAY.txt) · [**Roadmap**](./ROADMAP.md)
+[**Download for Windows**](https://github.com/realximanta/ghatline/releases/tag/v1.0.0) · [**Controls**](./tools/PLAY.txt) · [**Roadmap**](./ROADMAP.md)
 
 ## What you can drive
 
@@ -24,7 +24,7 @@
 
 ## Take a first drive
 
-1. Open [Compatibility builds for `main`](https://github.com/realximanta/ghatline/actions/workflows/compat.yml?query=branch%3Amain), choose a successful run, and download **GHATLINE-M14-Windows-x64-candidate** under **Artifacts**. GitHub may require sign-in, and artifacts expire.
+1. Download [`GHATLINE-v1.0.0-Windows-x64.zip`](https://github.com/realximanta/ghatline/releases/download/v1.0.0/GHATLINE-v1.0.0-Windows-x64.zip). The [release page](https://github.com/realximanta/ghatline/releases/tag/v1.0.0) also includes the SHA-256 checksum.
 2. Extract everything into a fresh folder. Keep `Ghatline.exe`, `Ghatline.pck`, and `GhatlineWheel.exe` together. Open `Ghatline.exe`, select **Free Roam**, and choose **Start drive**. You don't need the Godot editor to play.
 3. Press **I** for ignition, **W** to accelerate, **S** to brake, and **A/D** to steer. **Q/E** change gears, **C** changes camera, and **Esc** opens the menu. The keyboard can use the automatic clutch.
 
@@ -34,6 +34,6 @@ Keyboard works without extra hardware. **Driver setup** calibrates supported whe
 
 ## Project status
 
-Windows playtest builds are available through Actions. **No public release or installer has been published.** The project uses Godot 4.8's Compatibility renderer. To run from source, import [`game/project.godot`](./game/project.godot) in Godot 4.8, or run `godot --path game` from the repository root.
+**v1.0.0 is available as a portable Windows x64 ZIP.** No installer is required. Development builds are still available through [Actions](https://github.com/realximanta/ghatline/actions/workflows/compat.yml?query=branch%3Amain). The project uses Godot 4.8's Compatibility renderer. To run from source, import [`game/project.godot`](./game/project.godot) in Godot 4.8, or run `godot --path game` from the repository root.
 
 [Architecture](./ARCHITECTURE.md) · [Windows testing](./docs/release/M14-WINDOWS.md) · [Performance testing](./docs/benchmarks/M13.md) · [Asset credits](./ASSETS.md) · [Third-party notices](./docs/release/THIRD-PARTY.md)
