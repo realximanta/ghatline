@@ -83,21 +83,37 @@ jobs:
             size=$(wc -c < "$file" | tr -d '[:space:]')
             existing=$(gh api --paginate --slurp "$base/releases/$id/assets?per_page=100" | jq -c --arg name "$file" '[.[][] | select(.name == $name)] | first // empty')
             if [ -n "$existing" ]; then
+              asset_id=$(jq -er '.id | select(type == "number")' <<<"$existing")
               if jq -e --arg hash "$hash" --argjson size "$size" '.state=="uploaded" and .digest==$hash and .size==$size' <<<"$existing" >/dev/null; then
                 continue
               fi
-              if jq -e '.state=="starter" and .size==0' <<<"$existing" >/dev/null; then
-                gh api --method DELETE "$base/releases/assets/$(jq -er .id <<<"$existing")"
-              else
-                echo "Refusing to overwrite a different existing release asset: $file" >&2
+              if jq -e --argjson size "$size" '.state=="uploaded" and .size==$size' <<<"$existing" >/dev/null; then
+                gh api -H 'Accept: application/octet-stream' "$base/releases/assets/$asset_id" > existing-asset
+                if [ "$(sha256sum existing-asset | cut -d' ' -f1)" = "${hash#sha256:}" ]; then
+                  rm -f existing-asset
+                  continue
+                fi
+                rm -f existing-asset
+              fi
+              if [ "$(jq -r .draft <<<"$release")" != true ]; then
+                echo "Refusing to overwrite a different asset on the published release: $file" >&2
                 exit 1
               fi
+              echo "Replacing the mismatched or incomplete attachment on the unpublished draft: $file"
+              gh api --method DELETE "$base/releases/assets/$asset_id"
             fi
             curl --silent --show-error --fail-with-body --max-time 300 -X POST \
               -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
               --data-binary "@$file" \
               "https://uploads.github.com/repos/$GH_REPO/releases/$id/assets?name=$file" \
-              | jq -e --arg hash "$hash" --argjson size "$size" '.state=="uploaded" and .digest==$hash and .size==$size' >/dev/null
+              > uploaded.json
+            jq -e --argjson size "$size" '.state=="uploaded" and .size==$size' uploaded.json >/dev/null
+            new_id=$(jq -er '.id | select(type == "number")' uploaded.json)
+            if [ "$(jq -r .digest uploaded.json)" != "$hash" ]; then
+              gh api -H 'Accept: application/octet-stream' "$base/releases/assets/$new_id" > uploaded-asset
+              test "$(sha256sum uploaded-asset | cut -d' ' -f1)" = "${hash#sha256:}"
+              rm -f uploaded-asset
+            fi
           done
           if [ "$(jq -r .draft <<<"$release")" = true ]; then
             gh api --method PATCH "$base/releases/$id" -f tag_name="$TAG" -f target_commitish="$SOURCE_SHA" -F draft=false -F prerelease=false -f make_latest=true --jq '.html_url'
