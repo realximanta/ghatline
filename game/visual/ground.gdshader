@@ -10,6 +10,7 @@ uniform sampler2D m4_asphalt : source_color, repeat_enable, filter_linear_mipmap
 uniform sampler2D m4_rock : source_color, repeat_enable, filter_linear_mipmap;
 varying float signed_road_x;
 varying float slope_up;
+varying vec3 surface_normal_world;
 uniform sampler2D surface_field : repeat_enable, filter_linear_mipmap;
 // These affect rendering only; road grip runs in the vehicle simulation.
 uniform float scenic_wetness : hint_range(0.0,1.0) = 0.0;
@@ -30,7 +31,8 @@ void vertex() {
 	kind = UV2.x;
 	vec3 wn = MODEL_NORMAL_MATRIX * NORMAL;
 	signed_road_x = UV2.y;
-	slope_up = abs(normalize(wn).y);
+	surface_normal_world = normalize(wn);
+	slope_up = abs(surface_normal_world.y);
 	course_axis = (abs(wn.x)+abs(wn.z) < 0.05) ? vec2(1.0,0.0) : normalize(vec2(-wn.z,wn.x));
 }
 
@@ -56,31 +58,46 @@ void fragment() {
 			rough = mix(0.84,0.31,damp);
 			shine += damp * 0.26;
 			if (mobile_surface_detail) {
-				// Shallow aggregate relief. Both offset samples use the existing
-				// 128px mipmapped packed data tile, not another texture or pass.
-				vec2 texel = vec2(1.0/128.0,0.0);
-				float gx = texture(surface_field, p*0.74 + texel).r - chip.r;
-				float gz = texture(surface_field, p*0.74 + texel.yx).r - chip.r;
-				NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(-gx,0.0,-gz)*0.18);
-				float crack = (1.0-smoothstep(0.008,0.026,abs(broad-0.49))) * smoothstep(0.50,0.70,chip.g);
-				float edge = smoothstep(4.26,4.64,abs(signed_road_x) + (broad-0.5)*0.45);
-				tint = mix(tint*(1.0-0.20*crack),vec3(0.38,0.33,0.25)*(0.65+0.42*chip.b),edge*0.85);
-				rough = clamp(rough + (chip.g-0.5)*0.15 + edge*0.07,0.18,1.0);
 				if (m4_alpine) {
-					vec3 stone = texture(m4_asphalt,oblique*0.27).rgb;
+					// The surface is one layer, including tyre wear. Keep the photo's
+					// natural grit but independently grade it as dark mineral asphalt.
+					vec3 stone = texture(m4_asphalt,oblique*0.23).rgb;
 					float asphalt = dot(stone,vec3(0.30,0.58,0.12));
-					// Two scale bands: warm mineral speckle close to the car,
-					// long worn tracks that stay legible around far curves.
-					float tracks = 1.0-smoothstep(0.19,0.55,min(abs(abs(signed_road_x)-1.25),abs(abs(signed_road_x)-3.1)));
-					float lane = 1.0-0.12*tracks;
-					tint = tint*(0.62+0.20*broad) + (mix(vec3(asphalt),stone,0.30)*0.49)*lane*(1.0-damp*0.56);
-					tint *= lane;
+					float x = abs(signed_road_x);
+					float tracks = 1.0-smoothstep(0.12,0.60,min(abs(x-1.25),abs(x-3.1)));
+					float edge = smoothstep(4.25,4.67,x+(broad-0.50)*0.30);
+					float variation = 0.86+0.26*broad;
+					vec3 mix_stone = mix(vec3(asphalt),stone,0.21);
+					vec3 travelled = (vec3(0.087,0.086,0.082)+mix_stone*0.33)*variation;
+					travelled *= 1.0-(0.022+0.045*broad)*tracks;
+					vec3 shoulder = vec3(0.19,0.159,0.114)*(0.66+0.50*chip.b);
+					// Original dry/wet/tunnel vertex tints still select how much
+					// permanent moisture and shade the material starts with.
+					float base_shade = clamp(0.37+COLOR.r*2.27,0.62,1.0);
+					tint = mix(travelled,shoulder,edge*0.83)*(1.0-damp*0.37)*base_shade;
+					rough = clamp(rough+(chip.g-0.5)*0.09+edge*0.07,0.18,1.0);
+					shine = 0.15+damp*0.25;
+				} else {
+					// Previous Android milestones retain their original grading.
+					vec2 texel = vec2(1.0/128.0,0.0);
+					float gx = texture(surface_field, p*0.74 + texel).r - chip.r;
+					float gz = texture(surface_field, p*0.74 + texel.yx).r - chip.r;
+					NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(-gx,0.0,-gz)*0.18);
+					float crack = (1.0-smoothstep(0.008,0.026,abs(broad-0.49))) * smoothstep(0.50,0.70,chip.g);
+					float edge = smoothstep(4.26,4.64,abs(signed_road_x) + (broad-0.5)*0.45);
+					tint = mix(tint*(1.0-0.20*crack),vec3(0.38,0.33,0.25)*(0.65+0.42*chip.b),edge*0.85);
+					rough = clamp(rough + (chip.g-0.5)*0.15 + edge*0.07,0.18,1.0);
 				}
 			}
 		} else if (kind < 2.5) {
 			vec4 grit = texture(surface_field, oblique * 0.72);
 			tint *= 0.68 + grit.b*0.40 + grit.r*0.19 + broad*0.13;
 			tint += vec3(0.044,0.039,0.028) * smoothstep(0.68,0.88,grit.b);
+			if (m4_alpine) {
+				// Road dust and small broken stone, not a white concrete border.
+				tint *= vec3(0.55,0.49,0.41);
+				shine = 0.11;
+			}
 		} else if (kind < 3.5) {
 			vec4 grass = texture(surface_field, p*0.29);
 			float dry = smoothstep(0.47,0.72,broad*0.7+grass.g*0.3);
@@ -88,7 +105,18 @@ void fragment() {
 			tint *= 0.82 + 0.33*grass.a + 0.13*grass.g;
 			float gild = smoothstep(0.42,0.79,0.81*broad+0.19*grass.b);
 			tint *= mix(vec3(0.85,0.94,0.94),vec3(1.11,1.06,0.82),gild);
-			if (mobile_surface_detail) {
+			if (m4_alpine) {
+				// Bottle-green shadow, dry straw and exposed earth describe patch
+				// type, not the unbounded saturated light of the previous palette.
+				float patch = smoothstep(0.34,0.69,0.61*broad+0.39*grass.g);
+				float exposure = smoothstep(0.20,0.56,1.0-slope_up+(grass.b-0.50)*0.35);
+				vec3 vegetation = mix(vec3(0.115,0.135,0.078),vec3(0.199,0.181,0.107),patch);
+				vegetation *= (0.73+0.37*grass.r+0.19*grass.a);
+				// Preserve a little of the original regional/camera-invariant tint.
+				tint = mix(vegetation,tint*0.30,0.19);
+				tint = mix(tint,vec3(0.19,0.158,0.117)*(0.70+0.35*grass.b),exposure*0.63);
+				shine = 0.06;
+			} else if (mobile_surface_detail) {
 				// Local slope plus irregular broad noise dissolves horizontal
 				// grass/stone bands without another triplanar sample.
 				float exposure = smoothstep(0.14,0.47,1.0-slope_up + (broad-0.48)*0.30);
@@ -104,20 +132,35 @@ void fragment() {
 			tint *= mix(vec3(0.78,0.86,0.92),vec3(1.14,1.09,0.97),broad);
 			tint *= 0.70 + shard.b*0.39 + shard.g*0.14;
 			if (m4_alpine) {
-				// Vertical world projection follows the bedding up the cutting rather
-				// than smearing a top-down map down a nearly vertical cliff.
-				vec2 cliff_uv = vec2(dot(p,course_axis),world_p.y*0.94 + oblique.x*0.15)*0.32;
-				vec3 face = texture(m4_rock,cliff_uv).rgb;
-				float rock_luma = dot(face,vec3(0.30,0.58,0.12));
-				tint = mix(tint,mix(vec3(rock_luma),face,0.46),0.65)*(0.88+0.22*broad);
+				// Blend two fixed world projections so the cliff texture doesn't
+				// restart on every flat triangle or stretch down the face.
+				vec2 w = abs(surface_normal_world.xz)+vec2(0.06);
+				float x_weight = w.x/(w.x+w.y);
+				vec2 yz = vec2(p.y+world_p.y*0.18,world_p.y-p.y*0.36)*0.26;
+				vec2 xz = vec2(p.x+world_p.y*0.12,world_p.y+p.x*0.33)*0.32;
+				vec3 face = mix(texture(m4_rock,xz).rgb,texture(m4_rock,yz).rgb,x_weight);
+				float luma = dot(face,vec3(0.30,0.58,0.12));
+				float mineral = clamp((luma-0.14)*1.47,0.02,0.92);
+				vec3 stone_tint = mix(vec3(0.102,0.097,0.084),vec3(0.34,0.307,0.254),mineral);
+				float cracks = smoothstep(0.40,0.59,0.61*broad+0.39*shard.g);
+				stone_tint *= 0.78+0.27*cracks;
+				// Moss hugs shallow bedding rather than painting isolated green triangles.
+				float moss = (1.0-smoothstep(0.35,0.82,1.0-slope_up))*smoothstep(0.49,0.70,broad);
+				tint = mix(stone_tint,vec3(0.130,0.151,0.083),moss*0.48);
+				shine = 0.08;
+			} else {
+				float strata = smoothstep(0.51,0.74,shard.g*0.70+broad*0.30);
+				tint *= mix(vec3(0.86,0.93,1.01),vec3(1.10,1.04,0.90),strata);
 			}
-			float strata = smoothstep(0.51,0.74,shard.g*0.70+broad*0.30);
-			tint *= mix(vec3(0.86,0.93,1.01),vec3(1.10,1.04,0.90),strata);
 		} else if (kind < 5.5) {
 			vec4 drift = texture(surface_field, vec2(oblique.x*0.11,oblique.y*0.32));
 			float crest = smoothstep(0.28,0.74,drift.g*0.57+broad*0.43);
 			tint *= mix(vec3(0.77,0.83,0.90),vec3(1.02,1.01,0.98),crest);
 			rough = 0.9;
+			if (m4_alpine) {
+				tint *= 0.61+0.13*crest;
+				shine = 0.10;
+			}
 		} else if (kind > 9.5) {
 			// Only ribbons marked as road paint opt in; signals stay readable.
 			float paint = texture(surface_field,p*0.89).r;

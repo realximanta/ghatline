@@ -196,7 +196,9 @@ func build(id: int, mobile_art := false, alpine_relief := false) -> void:
 		ribbon(s,t,-5.5,5.5,-0.036,Color("a29a86"),false,2.0)
 		if s%10==0:
 			ribbon(s,s+3,-0.067,0.067,0.016,Color("f8edd1"))
-		if not tunnel and not bridge and not wet:
+		# M4 blends tyre wear into the base asphalt. The old draped 4 mm
+		# ribbons have too little depth separation at the mobile far plane.
+		if not mobile_alpine_relief and not tunnel and not bridge and not wet:
 			for track in [-3.1,-1.25,1.25,3.1]:
 				ribbon(s,t,track-0.31,track+0.31,0.004,Color("434648"),false,1.0)
 		if A.spur(s+2.5)>0:
@@ -250,7 +252,7 @@ func build(id: int, mobile_art := false, alpine_relief := false) -> void:
 			var x: float = side*4.18
 			if side<0 or ((not old_map or not J.mouth(s+2.5,2.5)) and not A.forecourt(s) and not (0<A.spur(s) and A.spur(s)<9)):
 				ribbon(s,t,x-0.07,x+0.07,0.016,Color("faf2d9"))
-			if wet:
+			if wet and not mobile_alpine_relief:
 				ribbon(s,t,side*2-0.56,side*2+0.56,0.006,Color("435361"),false,1.0)
 			if bridge or tunnel:
 				var edge: float = side*5.1

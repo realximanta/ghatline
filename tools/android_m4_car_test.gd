@@ -40,8 +40,12 @@ func run() -> void:
 	var mat: StandardMaterial3D = blob.mesh.material
 	var map := mat.albedo_texture.get_image()
 	check(map.get_width() == 64 and map.get_height() == 128 and map.has_mipmaps(), "small bounded mipmapped contact texture")
-	check(map.get_pixel(0,0).a == 0.0 and map.get_pixel(32,64).a > 0.28, "no rectangular dark border")
-	check(map.get_pixel(49,95).a > map.get_pixel(52,66).a, "tyre footprint should darken wheel contact")
+	var center := map.get_pixel(32,64).a
+	check(map.get_pixel(0,0).a == 0.0 and center > 0.12 and center < 0.22,
+		"no rectangular dark border or dense undertray")
+	check(map.get_pixel(53,101).a > center * 1.8, "tyre footprint should anchor the wheel")
+	check(map.get_pixel(55,68).a < 0.04 and map.get_pixel(32,126).a < 0.04,
+		"shadow feathers beneath the cabin and ends before the bumper")
 	scene.place(89.0)
 	scene.sim.position = scene.Alps.point(89.0,0.0)
 	blob.step()

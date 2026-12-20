@@ -18,16 +18,18 @@ static func install(road: Node3D) -> void:
 	if not is_instance_valid(exterior) or exterior.has_node("RallyFinish"):
 		return
 	if not _metal:
-		_metal = _coat(Color("#C34A26"), 0.75)
-		_roof = _coat(Color("#293437"), 0.83)
+		_metal = _coat(Color("#AD3712"), 0.54)
+		_roof = _coat(Color("#202C30"), 0.38)
 		_rear_glass = StandardMaterial3D.new()
-		_rear_glass.albedo_color = Color(0.16, 0.23, 0.25, 0.54)
+		# Dark cabin transmits only a little light from outside. The actual sky
+		# radiance still reads in the upper edge of the curved rear glass.
+		_rear_glass.albedo_color = Color("#18272dc9")
 		_rear_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_rear_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		_rear_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_rear_glass.roughness = 0.09
-		_rear_glass.metallic = 0.13
-		_rear_glass.metallic_specular = 0.72
+		_rear_glass.roughness = 0.23
+		_rear_glass.metallic = 0.05
+		_rear_glass.metallic_specular = 0.43
 		_details = _rear_details()
 		_lenses = _light_blades()
 		_contact = _contact_plane()
@@ -40,6 +42,17 @@ static func install(road: Node3D) -> void:
 				"paint": shell.set_surface_override_material(i,_metal)
 				"roof": shell.set_surface_override_material(i,_roof)
 				"glass_rear": shell.set_surface_override_material(i,_rear_glass)
+	# M3's roof overlay also holds the lip and badge. Tune its local sheen
+	# without recoloring those different vertices or touching the M3 cache.
+	var trim := exterior.get_node_or_null("AlpineCoachwork") as MeshInstance3D
+	if trim and trim.mesh.get_surface_count() > 0:
+		var original := trim.mesh.surface_get_material(0) as StandardMaterial3D
+		if original:
+			var satin := original.duplicate() as StandardMaterial3D
+			satin.roughness = 0.57
+			satin.metallic = 0.07
+			satin.metallic_specular = 0.28
+			trim.set_surface_override_material(0,satin)
 	Bodywork._part(exterior,"RallyFinish",_details)
 	var lenses := Bodywork._part(exterior,"TailLightBlades",_lenses)
 	lenses.material_override = road.brake_lamps[0]
@@ -83,16 +96,19 @@ class GroundContact extends MeshInstance3D:
 		global_transform = Transform3D(plane_basis,Vector3(p.x,y,p.z) + plane_basis*Vector3(0,0,-1.20))
 
 static func _contact_plane() -> PlaneMesh:
+	var size := Vector2(2.15,4.12)
 	var tex := Image.create(64,128,false,Image.FORMAT_RGBA8)
 	for y in 128:
 		for x in 64:
-			# Mirrored footprints; 3.6 m body between hard tyre contact bands.
-			var side := absf((x+0.5)/64.0-0.5)*2.65
-			var along := absf((y+0.5)/128.0-0.5)*4.9
-			var hull := (1.0-smoothstep(0.47,1.10,side)) * (1.0-smoothstep(1.22,2.31,along))
-			var patch := Vector2((side-.735)/.25,(along-1.20)/.48).length()
-			var shade := minf(0.61,hull*0.41 + 0.43*(1.0-smoothstep(.08,1.0,patch)))
-			tex.set_pixel(x,y,Color(.042,.046,.055,shade))
+			var side := absf((x+0.5)/64.0-0.5)*size.x
+			var along := absf((y+0.5)/128.0-0.5)*size.y
+			# One faint ellipse under the floor. Only the four patches at the
+			# real axle positions should read as deep shadow, not a dark slab.
+			var hull := Vector2(side/.77,along/1.78).length()
+			var patch := Vector2((side-.735)/.215,(along-1.20)/.335).length()
+			var shade := minf(0.47,0.19*(1.0-smoothstep(0.20,1.0,hull)) +
+				0.43*(1.0-smoothstep(0.035,1.0,patch)))
+			tex.set_pixel(x,y,Color(.06,.072,.085,shade))
 	tex.generate_mipmaps()
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -101,7 +117,7 @@ static func _contact_plane() -> PlaneMesh:
 	mat.albedo_texture = ImageTexture.create_from_image(tex)
 	mat.render_priority = -2
 	var quad := PlaneMesh.new()
-	quad.size = Vector2(2.65,4.9)
+	quad.size = size
 	quad.material = mat
 	return quad
 

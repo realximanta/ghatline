@@ -36,7 +36,7 @@ func run() -> void:
 		post.build(id,true,true)
 		var label := " at cell "+str(id)
 		check(pre.solids==post.solids and pre.boxes==post.boxes,"physical obstacles and authored props unchanged"+label)
-		check(post.verts.size()==pre.verts.size() and post.pines.size()==pre.pines.size(),"no new cell vertices or instances"+label)
+		check(post.verts.size()<=pre.verts.size() and post.pines.size()==pre.pines.size(),"no extra cell vertices or instances"+label)
 		for side in [-1,1]:
 			var station := float(id)*200.+50.
 			check(pre.ground(station,side,0)==post.ground(station,side,0) and pre.ground(station,side,1)==post.ground(station,side,1),"driving envelope and foliage contacts preserved"+label)

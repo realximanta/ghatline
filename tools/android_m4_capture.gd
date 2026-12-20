@@ -3,7 +3,7 @@ extends SceneTree
 ## M3 and M4 share the same world, poses, quality and timestamp for review.
 
 const SIZE := Vector2i(1040, 468)
-const STATIONS := {"hamlet": 89.0, "ridge": 925.0}
+const STATIONS := {"hamlet": 89.0, "ridge": 925.0, "summit": 4890.0}
 const HOUR := 15.0
 const SEED_VALUE := 310326
 
@@ -56,6 +56,11 @@ func _run() -> void:
 	for scene_id: String in STATIONS:
 		var station: float = STATIONS[scene_id]
 		road.place(station, false)
+		# Same legal lane and road-relative heading on both revisions.
+		var lane: Vector3 = road.Alps.right(station) * 1.65
+		road.sim.position += lane
+		road.body.position += lane
+		road.body.reset_physics_interpolation()
 		if not road.driving or not road.android_touch.is_visible_in_tree() or not road.terrain.active.has(floori(station / road.Alps.CELL)):
 			_fail("Reference route, mobile HUD or driving mode unavailable.")
 			return
@@ -110,5 +115,5 @@ func _run() -> void:
 	road.queue_free()
 	await process_frame
 	await process_frame
-	print("GHATLINE_ANDROID_M4_CAPTURE_OK 4 ", "M4" if m4 else "M3", " ", RenderingServer.get_video_adapter_name())
+	print("GHATLINE_ANDROID_M4_CAPTURE_OK 6 ", "M4" if m4 else "M3", " ", RenderingServer.get_video_adapter_name())
 	quit(0)

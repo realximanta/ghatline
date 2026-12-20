@@ -167,12 +167,13 @@ jobs:
               godot --headless --path "$source" --import >"$out/import.log" 2>&1
             fi
             LIBGL_ALWAYS_SOFTWARE=1 timeout 130 xvfb-run -a -s '-screen 0 1280x800x24' godot --path "$source" --resolution 1040x468 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script "$PWD/tools/android_m4_capture.gd" -- "$flag" "--capture-dir=$out" 2>&1 | tee "$out/capture.log"
-            grep -E "^GHATLINE_ANDROID_M4_CAPTURE_OK 4 $edition .+" "$out/capture.log"
+            grep -E "^GHATLINE_ANDROID_M4_CAPTURE_OK 6 $edition .+" "$out/capture.log"
             if grep -E '^(SCRIPT ERROR|ERROR):' "$out/capture.log"; then exit 1; fi
             test -s "$out/hamlet-chase.png" && test -s "$out/hamlet-cockpit.png"
             test -s "$out/ridge-chase.png" && test -s "$out/ridge-cockpit.png"
           done
-          for shot in hamlet-chase hamlet-cockpit ridge-chase ridge-cockpit; do
+          for shot in hamlet-chase hamlet-cockpit ridge-chase ridge-cockpit summit-chase summit-cockpit; do
+            test -s "comparison/before/$shot.png" && test -s "comparison/after/$shot.png"
             if cmp -s "comparison/before/$shot.png" "comparison/after/$shot.png"; then
               echo "Expected a visual change in $shot" >&2; exit 1
             fi

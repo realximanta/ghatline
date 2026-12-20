@@ -16,3 +16,19 @@ Windows-specific helper executables, native wheel force feedback and desktop
 key remapping are platform capabilities, not touch gameplay. Android gamepad
 support is a separate physical-device test. Checkpoint saves are per Android
 installation. Do not import a Windows profile automatically.
+
+## Renderer and asset decisions
+
+Keep the already phone-tested [Godot Compatibility renderer](https://docs.godotengine.org/en/4.8/tutorials/rendering/renderers.html)
+for this branch. Mobile/Vulkan would need a measured A/B test on the
+[4 GB vivo Y11 5G](https://www.vivo.com/in/products/param/y11-5g).
+Unity URP and Unreal have mobile paths but would require revalidating the
+whole driving simulation; an engine change alone does not improve art.
+See [Unity's URP tuning](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/configure-for-better-performance.html)
+and [Unreal's mobile rendering guidance](https://dev.epicgames.com/documentation/unreal-engine/performance-guidelines-for-mobile-devices-in-unreal-engine).
+
+The art direction is an Alpine chase scene with readable shaded rock, imperfect
+asphalt, grounded tyres and several depth layers. The references are
+promotional images, not measured performance targets. At Balanced, maintain
+1040×468 internal rendering, one shadowed sun, bounded cull distances, optional
+weather particles and mirrors off by default. Test 30 FPS / 33.3 ms on device.

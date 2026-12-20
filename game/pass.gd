@@ -784,8 +784,8 @@ func apply_android_graphics(choice: int) -> void:
 	android_sun.shadow_enabled = android_quality > 0
 	android_sun.directional_shadow_max_distance = 44.0 if android_quality == 1 else 72.0
 	android_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	android_sun.shadow_bias = 0.12
-	android_sun.shadow_normal_bias = 1.0
+	android_sun.shadow_bias = 0.32 if android_m4_enabled() else 0.12
+	android_sun.shadow_normal_bias = 1.65 if android_m4_enabled() else 1.0
 	camera.far = 320.0 if android_quality == 0 else (420.0 if android_quality == 1 else 530.0)
 
 func _weather_index(settings: ConfigFile, key: String, last: int, fallback: int) -> int:
@@ -835,7 +835,7 @@ func _save_climate() -> void:
 func _refresh_climate() -> void:
 	weather_sky.apply(weather.snapshot())
 	if android_atmosphere != null and android_atmosphere.has_method("apply_weather"):
-		android_atmosphere.apply_weather(weather.snapshot())
+		android_atmosphere.apply_weather(weather.snapshot(), android_sun)
 	terrain.ground_material.set_shader_parameter("scenic_wetness",weather.wetness)
 	terrain.ground_material.set_shader_parameter("scenic_snow",weather.snow_cover)
 	terrain.ground_material.set_shader_parameter("scenic_wind",weather.wind)
