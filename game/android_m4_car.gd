@@ -1,5 +1,5 @@
 extends RefCounted
-## Playtest-only car silhouette and finish. All overlays are local to the mobile Kaveri.
+## Android-only fleet finishes. Shape changes and overlays are Kaveri-specific.
 ## Packed meshes, shared materials, no probes or scene texture reads.
 const Coat = preload("res://visual/android_m4_lacquer.gdshader")
 const Bodywork = preload("res://android_m3_car.gd")
@@ -10,13 +10,17 @@ static var _rear_glass: StandardMaterial3D
 static var _details: ArrayMesh
 static var _lenses: ArrayMesh
 static var _contact: PlaneMesh
+static var _fleet_finishes: Dictionary = {}
 # Source geometry remains frozen; generated variants reuse the same surface
 # slots, material identities and draw counts for every return to this car.
 static var _press_cache := {}
 const Hatch = preload("res://m91_hatch_shells.gd")
 
 static func install(road: Node3D) -> void:
-	if not road.android_drive or road.selected_vehicle != "kaveri":
+	if not road.android_drive:
+		return
+	if road.selected_vehicle != "kaveri":
+		_install_fleet_finish(road)
 		return
 	var exterior: Node3D = road.m91_exterior
 	if not is_instance_valid(exterior) or exterior.has_node("RallyFinish"):
@@ -81,6 +85,57 @@ static func install(road: Node3D) -> void:
 	_fit_live_lenses(road,exterior)
 	# Overall two opaque material overrides, one glazing override, two packed
 	# finishing meshes and one alpha card. All existing cameras/wheels remain.
+
+# Existing body, swinging door, glass and trim keep their own geometry. Only
+# overlay the three named factory material slots, never the animated lights,
+# front pane or cockpit. Shared source materials also serve the desktop game.
+static func _install_fleet_finish(road: Node3D) -> void:
+	var id: String = road.selected_vehicle
+	if id not in ["nilgiri","satpura","konkan"] or not is_instance_valid(road.m91_exterior):
+		return
+	var panels: Array[MeshInstance3D] = []
+	for child in road.m91_exterior.get_children():
+		if child is MeshInstance3D: panels.append(child)
+	if road.m91_door_skin is MeshInstance3D:
+		panels.append(road.m91_door_skin)
+	elif is_instance_valid(road.m91_door_skin):
+		var door_shell := road.m91_door_skin.get_node_or_null("DoorShell") as MeshInstance3D
+		if door_shell: panels.append(door_shell)
+	for panel in panels:
+		var mesh := panel.mesh as ArrayMesh
+		if not mesh: continue
+		for i in mesh.get_surface_count():
+			var role := mesh.surface_get_name(i)
+			if role not in ["paint","roof","glass_rear"]: continue
+			var source := mesh.surface_get_material(i) as StandardMaterial3D
+			if not source: continue
+			var key := id + "/" + role
+			if not _fleet_finishes.has(key):
+				var finish: Material
+				if role == "paint":
+					# Nilgiri: glossy teal; Satpura: quieter olive; Konkan:
+					# rich garnet. Preserve the original model pigment verbatim.
+					var gloss := .31 if id == "satpura" else (.55 if id == "konkan" else .47)
+					finish = _coat(source.albedo_color,gloss)
+				else:
+					var surface := source.duplicate() as StandardMaterial3D
+					if role == "roof":
+						# Preserve ivory/textured Satpura versus contrasting dark
+						# Nilgiri/Konkan: neither roof should resemble chrome.
+						surface.roughness = .53 if id == "satpura" else .35
+						surface.metallic = .045
+						surface.metallic_specular = .36
+					else:
+						# Neutral smoked rear; the actual forward view and
+						# animated driver's pane stay optically clear.
+						surface.albedo_color = Color("40565a72") if id == "satpura" else Color("3b505771")
+						surface.roughness = .17
+						surface.metallic = 0.0
+						surface.metallic_specular = .48
+					finish = surface
+				finish.resource_name = "M5/Fleet/" + key
+				_fleet_finishes[key] = finish
+			panel.set_surface_override_material(i,_fleet_finishes[key])
 
 # A progressive shoulder crease and sloping roof/glass, not another trim
 # overlay. Stock axle openings and sill/pivot stay dimensionally unchanged.

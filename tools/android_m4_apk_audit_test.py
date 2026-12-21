@@ -3,14 +3,19 @@ import tempfile
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
-from android_m4_apk_audit import IMPORTED, SCRIPTS, inspect
+from android_m4_apk_audit import CORE_SCRIPTS, GROUND_SHADER, IMPORTED, SCRIPTS, inspect
 
 class ApkAudit(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.apk = Path(tmp.name) / "test.apk"
+        self.project = Path(tmp.name) / "game"
+        shader = self.project / GROUND_SHADER
+        shader.parent.mkdir(parents=True)
+        shader.write_bytes(b"shader_type spatial;\n")
         self.entries = {
+            "assets/" + GROUND_SHADER: shader.read_bytes(),
             "AndroidManifest.xml": b"test Android descriptor",
             "assets/project.binary": b"ECFG" + b"_" * 128,
         }
@@ -19,8 +24,7 @@ class ApkAudit(unittest.TestCase):
             dest = ".godot/imported/" + name + "-" + "a" * 32 + "." + ext
             self.entries["assets/" + src + ".import"] = f'[remap]\npath="res://{dest}"\n\x00'.encode()
             self.entries["assets/" + dest] = magic[0] + b"_" * 1024
-        for part in SCRIPTS:
-            source = "android_m4_" + part + ".gd"
+        for source in (*CORE_SCRIPTS, *(f"android_m4_{part}.gd" for part in SCRIPTS)):
             self.entries["assets/" + source + ".remap"] = f'[remap]\npath="res://{source}c"\n'.encode()
             self.entries["assets/" + source + "c"] = b"GDSC" + b"_" * 128
 
@@ -28,10 +32,30 @@ class ApkAudit(unittest.TestCase):
         with ZipFile(self.apk, "w") as z:
             for k, v in self.entries.items():
                 z.writestr(k, v)
-        return inspect(self.apk)
+        return inspect(self.apk, self.project)
 
     def test_complete(self):
-        self.assertEqual(self.run_audit(), len(IMPORTED) + len(SCRIPTS))
+        self.assertEqual(self.run_audit(), len(IMPORTED) + len(SCRIPTS) + len(CORE_SCRIPTS) + 1)
+    def test_stale_ground_shader(self):
+        self.entries["assets/" + GROUND_SHADER] += b"// previous revision"
+        with self.assertRaisesRegex(ValueError, "exported shader differs"):
+            self.run_audit()
+
+    def test_missing_actual_ground_shader(self):
+        del self.entries["assets/" + GROUND_SHADER]
+        with self.assertRaisesRegex(ValueError, "ground.gdshader"):
+            self.run_audit()
+
+    def test_wrong_core_script_remap(self):
+        self.entries["assets/cell.gd.remap"] = self.entries["assets/pass.gd.remap"]
+        with self.assertRaisesRegex(ValueError, "cell.gd: incorrect bytecode remap"):
+            self.run_audit()
+
+    def test_invalid_core_script_payload(self):
+        self.entries["assets/pass.gdc"] = b"other payload" * 16
+        with self.assertRaisesRegex(ValueError, "pass.gdc: missing or malformed"):
+            self.run_audit()
+
     def test_stale_android_build(self):
         del self.entries["assets/android_m4_garage.gdc"]
         with self.assertRaisesRegex(ValueError, "garage.gdc"):

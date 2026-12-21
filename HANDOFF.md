@@ -53,3 +53,11 @@
   regression tests and signed Android packaging; iterate if checks expose issues.
 - Compare fresh captures from the original spawn, village, bend and overlooks.
   Keep camera and quality matched, and do not infer device FPS from CI.
+- The first signed checkpoint passed CI and exposed flat fir silhouettes, a
+  black terrain bank and overstrong tar repair lines in the rendered frames.
+  The follow-up uses masked needle clusters in the same mesh budget, fixes
+  the Android-only terrain normal orientation, softens the road material and
+  removes the Kaveri's duplicate flat undertray. Other cars retain their own
+  silhouettes and receive a mobile-only material finish.
+- Re-run the Android playtest and Windows Compatibility workflows on the
+  exact revision. Inspect the matching captures and signed APK before sending.

@@ -6,7 +6,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform bool mobile_surface_detail = false;
 // Optional M4-only photographic diffuse maps. The desktop renderer never samples these.
 uniform bool m4_alpine = false;
-uniform sampler2D m4_asphalt : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D m4_asphalt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D m4_rock : source_color, repeat_enable, filter_linear_mipmap;
 varying float signed_road_x;
 varying float slope_up;
@@ -78,13 +78,17 @@ void fragment() {
 					float run = x + (broad-0.50)*0.42;
 					float track_d = min(abs(run-1.20),abs(run-3.02));
 					float tracks = (1.0-smoothstep(0.10,0.57+px,track_d))*(1.0-smoothstep(0.32,0.94,px));
-					float joint_d = abs(signed_road_x - (-2.36+(broad-0.5)*2.5+(chip.g-0.5)*0.15));
-					float joint = (1.0-smoothstep(0.012,0.035+px,joint_d))*smoothstep(0.42,0.64,broad)*(1.0-smoothstep(0.07,0.24,px));
+					// Tar repairs are sporadic and fairly straight. Separating the
+					// placement field from the bend avoids one oscillating black line.
+					float repairs = texture(surface_field,p*0.011+vec2(0.41,0.27)).g;
+					float offset = signed_road_x + 2.36 - (broad-0.5)*0.54;
+					float coverage = 1.0-smoothstep(0.015,0.042+px,abs(offset));
+					float joint = coverage*smoothstep(0.56,0.71,repairs)*(1.0-smoothstep(0.06,0.17,px));
 					float edge = smoothstep(4.07,4.61,x+(broad-0.50)*0.59+(chip.b-0.5)*0.09);
-					float resurfaced = smoothstep(0.585,0.615,0.80*broad+0.20*chip.g);
+					float resurfaced = smoothstep(0.42,0.72,0.55*repairs+0.45*broad);
 					vec3 mix_stone = mix(vec3(asphalt),stone,0.24);
-					vec3 travelled = (vec3(0.10,0.103,0.103)+mix_stone*0.46)*(0.81+0.34*broad);
-					travelled *= (1.0-(0.08+0.10*broad)*tracks)*(1.0-0.13*resurfaced-0.30*joint);
+					vec3 travelled = (vec3(0.10,0.103,0.103)+mix_stone*0.46)*(0.90+0.16*broad);
+					travelled *= (1.0-(0.08+0.10*broad)*tracks)*(1.0-0.06*resurfaced-0.15*joint);
 					float base_shade = clamp(0.45+COLOR.r*2.1,0.68,1.0);
 					tint = mix(travelled*base_shade,m5_gravel(broad,chip),edge)*(1.0-damp*0.37);
 					rough = clamp(rough+(chip.g-0.5)*0.12-tracks*(0.05+0.10*damp)-0.05*resurfaced+edge*0.07,0.18,1.0);

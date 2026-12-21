@@ -92,13 +92,16 @@ jobs:
           grep -Fx 'GHATLINE_ANDROID_M4_OPEN_WORLD_OK 15' android-m4-open_world.log
           grep -Fx 'GHATLINE_ANDROID_M4_PERF_OK 12' android-m4-perf.log
           grep -Fx 'Android M4 cockpit mirrors/wipers: 16 checks, 0 failures' android-m4-mirrors.log
-          for suite in world road car; do
+          for suite in world road car lighting landscape_winding fleet; do
             XDG_DATA_HOME="$RUNNER_TEMP/android-m5-$suite" timeout 100 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m5_${suite}_test.gd" -- --android-m4 2>&1 | tee "android-m5-$suite.log"
             if grep -E '^(SCRIPT ERROR|ERROR):' "android-m5-$suite.log"; then exit 1; fi
           done
           grep -E '^GHATLINE_ANDROID_M5_WORLD_OK [1-9][0-9]* checks; 0 failures' android-m5-world.log
           grep -E '^GHATLINE_ANDROID_M5_ROAD: [1-9][0-9]* checks; 0 failures$' android-m5-road.log
           grep -E '^GHATLINE_ANDROID_M5_CAR [1-9][0-9]* checks; 0 failures$' android-m5-car.log
+          grep -E '^GHATLINE_ANDROID_M5_LIGHTING [1-9][0-9]* checks; 0 failures$' android-m5-lighting.log
+          grep -E '^GHATLINE_ANDROID_M5_LANDSCAPE_WINDING [1-9][0-9]* checks, 0 failures$' android-m5-landscape_winding.log
+          grep -E '^GHATLINE_ANDROID_M5_FLEET [1-9][0-9]* checks; 0 failures$' android-m5-fleet.log
           python3 tools/android_m4_apk_audit_test.py
           python3 tools/m14_audit.py --source-only
           python3 tools/m14_audit_test.py
@@ -160,23 +163,27 @@ jobs:
           set -euo pipefail
           for mode in before after; do
             source="$PWD/game"
-            flag=--android-m4
+            edition=M5
+            repo="$PWD"
             if [ "$mode" = before ]; then
-              source="$PWD/m4-baseline/game"
+              repo="$PWD/m4-baseline"
+              source="$repo/game"
+              edition=M4
             fi
             out="$PWD/comparison/$mode"
             mkdir -p "$out"
+            git -C "$repo" rev-parse HEAD >"$out/source-commit.txt"
             export XDG_DATA_HOME="$RUNNER_TEMP/android-visual-$mode"
             if [ "$mode" = before ]; then
               godot --headless --path "$source" --import >"$out/import.log" 2>&1
             fi
-            LIBGL_ALWAYS_SOFTWARE=1 timeout 130 xvfb-run -a -s '-screen 0 1280x800x24' godot --path "$source" --resolution 1040x468 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script "$PWD/tools/android_m5_capture.gd" -- "$flag" "--capture-dir=$out" 2>&1 | tee "$out/capture.log"
-            grep -E "^GHATLINE_ANDROID_M5_CAPTURE_OK 10 M4 .+" "$out/capture.log"
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 130 xvfb-run -a -s '-screen 0 1280x800x24' godot --path "$source" --resolution 1040x468 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script "$PWD/tools/android_m5_capture.gd" -- --android-m4 "--edition=$edition" "--capture-dir=$out" 2>&1 | tee "$out/capture.log"
+            grep -E "^GHATLINE_ANDROID_M5_CAPTURE_OK 16 $edition .+" "$out/capture.log"
             if grep -E '^(SCRIPT ERROR|ERROR):' "$out/capture.log"; then exit 1; fi
             test -s "$out/hamlet-chase.png" && test -s "$out/hamlet-cockpit.png"
             test -s "$out/bend-chase.png" && test -s "$out/bend-cockpit.png"
           done
-          for shot in spawn-chase spawn-cockpit hamlet-chase hamlet-cockpit bend-chase bend-cockpit ridge-chase ridge-cockpit summit-chase summit-cockpit; do
+          for shot in spawn-chase spawn-cockpit hamlet-chase hamlet-cockpit bend-chase bend-cockpit ridge-chase ridge-cockpit summit-chase summit-cockpit bend-rain-chase bend-rain-cockpit lago-chase lago-cockpit vetro-chase vetro-cockpit; do
             test -s "comparison/before/$shot.png" && test -s "comparison/after/$shot.png"
             if cmp -s "comparison/before/$shot.png" "comparison/after/$shot.png"; then
               echo "Expected a visual change in $shot" >&2; exit 1

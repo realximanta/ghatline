@@ -44,7 +44,13 @@ func _initialize() -> void:
 			cell.mobile_surface_detail = true
 			cell.mobile_alpine_relief = true
 			cell.landscape(0,10,side)
-			check(tags(cell,0,3.125,5.25*side,30.0*side),id+" near meadow receives signed shoulder distance")
+			var seam_ok := true
+			for corner in 6:
+				var attr: Vector2 = cell.material_kinds[corner]
+				var v: Vector3 = cell.verts[corner]
+				var inner := v==cell.ground(0,side,0) or v==cell.ground(10,side,0)
+				seam_ok = seam_ok and attr.x==3.125 and is_equal_approx(attr.y,(5.25 if inner else 30.0)*side)
+			check(seam_ok,id+" near meadow receives signed shoulder distance after corner reordering")
 			check(cell.material_kinds[6].x!=3.125,id+" no verge effect on mountains")
 	var bed := Cell.new()
 	bed.mobile_surface_detail = true

@@ -1,7 +1,7 @@
-"""Check the *exported bytes* of a GHATLINE M4 APK; run after apksigner verify.
+"""Check the *exported bytes* of a GHATLINE Android playtest APK; run after apksigner verify.
 
 Standard library only, no credentials or Android SDK required. This checks
-content, not the APK signature, licence provenance, or runtime performance.
+content against the matching game source, not the APK signature, licence provenance, or runtime performance.
 """
 from argparse import ArgumentParser
 from collections import Counter
@@ -22,7 +22,12 @@ SCRIPTS = ("atmosphere", "car", "world", "touch_walk", "touch_actions", "menu",
            "garage", "modes", "navigation", "world_options", "perf", "mirrors")
 
 
-def inspect(apk: Path) -> int:
+CORE_SCRIPTS = ("cell.gd", "pass.gd")
+GROUND_SHADER = "visual/ground.gdshader"
+PROJECT = Path(__file__).resolve().parents[1] / "game"
+
+
+def inspect(apk: Path, project: Path = PROJECT) -> int:
     with ZipFile(apk) as z:
         counts = Counter(z.namelist())
 
@@ -56,25 +61,29 @@ def inspect(apk: Path) -> int:
             if not re.fullmatch(rf"\.godot/imported/{filename}-[0-9a-f]{{32}}\.{ext}", target):
                 raise ValueError(f"{src}: incorrect import target {target!r}")
             payload(target, magic, 1024)
-        for part in SCRIPTS:
-            script = f"android_m4_{part}.gd"
+        for script in (*CORE_SCRIPTS, *(f"android_m4_{part}.gd" for part in SCRIPTS)):
             target = ref(script + ".remap")
             if target != script + "c":
                 raise ValueError(f"{script}: incorrect bytecode remap {target!r}")
             payload(target, b"GDSC")
-    return len(IMPORTED) + len(SCRIPTS)
+        # The Compatibility APK stores this shader as source, not an import remap.
+        shader = read("assets/" + GROUND_SHADER, 1024 * 1024)
+        if not shader or shader != (project / GROUND_SHADER).read_bytes():
+            raise ValueError(f"{GROUND_SHADER}: exported shader differs from the selected project")
+    return len(IMPORTED) + len(SCRIPTS) + len(CORE_SCRIPTS) + 1
 
 
 def main(args=None):
     p = ArgumentParser(description=__doc__)
     p.add_argument("apk", type=Path)
+    p.add_argument("--project", type=Path, default=PROJECT, help="Matching Godot project directory (default: this checkout's game/)")
     a = p.parse_args(args)
     try:
-        count = inspect(a.apk)
+        count = inspect(a.apk, a.project)
     except (OSError, ValueError, BadZipFile, KeyError) as err:
-        print(f"M4 APK content audit failed: {err}", file=sys.stderr)
+        print(f"Android APK content audit failed: {err}", file=sys.stderr)
         return 1
-    print(f"M4 APK content audit: {count} imported media/compiled feature resources verified.")
+    print(f"Android APK content audit: {count} packaged resources verified.")
     return 0
 
 

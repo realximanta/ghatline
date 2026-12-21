@@ -3,8 +3,16 @@ extends SceneTree
 ## Capture the same route, cameras, quality and weather from both revisions.
 
 const SIZE := Vector2i(1040, 468)
-const STATIONS := {"spawn": 0.0, "hamlet": 89.0, "bend": 545.0, "ridge": 925.0, "summit": 4890.0}
-const HOUR := 15.0
+const SHOTS := {
+	"spawn": ["val_sera", 0.0, "Clear", 15.0],
+	"hamlet": ["val_sera", 89.0, "Clear", 15.0],
+	"bend": ["val_sera", 545.0, "Clear", 15.0],
+	"ridge": ["val_sera", 925.0, "Clear", 15.0],
+	"summit": ["val_sera", 4890.0, "Clear", 15.0],
+	"bend-rain": ["val_sera", 545.0, "Rain", 16.0],
+	"lago": ["lago_bruma", 865.0, "Clear", 18.5],
+	"vetro": ["col_vetro", 1240.0, "Clear", 15.0],
+}
 const SEED_VALUE := 310326
 
 func _initialize() -> void:
@@ -16,13 +24,15 @@ func _fail(reason: String) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var m4 := args.has("--android-m4")
+	var edition := ""
 	var dest := ""
 	for arg in args:
+		if arg.begins_with("--edition="):
+			edition = arg.trim_prefix("--edition=")
 		if arg.begins_with("--capture-dir="):
 			dest = arg.trim_prefix("--capture-dir=")
-	if args.has("--android-m3") == m4 or not dest.is_absolute_path():
-		_fail("Use exactly one of --android-m3/--android-m4 and --capture-dir=/absolute/directory.")
+	if not args.has("--android-m4") or edition not in ["M4", "M5"] or not dest.is_absolute_path():
+		_fail("Use --android-m4, an --edition=M4 or M5 label, and --capture-dir=/absolute/directory.")
 		return
 	if DisplayServer.get_name().to_lower() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		_fail("Use a graphical GL Compatibility display; headless/dummy frames are not valid evidence.")
@@ -37,7 +47,7 @@ func _run() -> void:
 	if not road.android_drive or road.android_touch == null or road.selected_vehicle != "kaveri":
 		_fail("Expected the actual mobile overlay and Kaveri driving scene.")
 		return
-	if m4 and (not road.has_method("android_m4_enabled") or not road.call("android_m4_enabled")):
+	if not road.has_method("android_m4_enabled") or not road.call("android_m4_enabled"):
 		_fail("M4 requested on a game without the M4 path.")
 		return
 	if not road.select_region("val_sera"):
@@ -48,13 +58,26 @@ func _run() -> void:
 	road.apply_android_graphics(1)
 	road.weather.set_day_length(0.0)
 	road.weather.set_preset("Clear", true)
-	road.weather.set_hour(HOUR)
+	road.weather.set_hour(15.0)
 	road._refresh_climate()
 	road.start()
 	road.set_physics_process(false)
 	road.set_traffic_density(0)
-	for scene_id: String in STATIONS:
-		var station: float = STATIONS[scene_id]
+	for scene_id: String in SHOTS:
+		var spec: Array = SHOTS[scene_id]
+		if road.Alps.region_id != spec[0]:
+			road.handle(KEY_ESCAPE)
+			if not road.select_region(str(spec[0])):
+				_fail("Could not select region for " + scene_id)
+				return
+			road.start()
+		road.weather.set_day_length(0.0)
+		if not road.weather.set_preset(str(spec[2]), true):
+			_fail("Invalid weather preset for " + scene_id)
+			return
+		road.weather.set_hour(float(spec[3]))
+		road._refresh_climate()
+		var station: float = spec[1]
 		road.place(station, false)
 		# Same legal lane and road-relative heading on both revisions.
 		var lane: Vector3 = road.Alps.right(station) * 1.65
@@ -108,12 +131,12 @@ func _run() -> void:
 				_fail("PNG contents differ from the framebuffer: " + path)
 				return
 			views.append(check)
-			print("GHATLINE_ANDROID_M5_FRAME ", view, " | station=", station, " hour=", HOUR, " fov=", cam.fov, " px=", SIZE, " tier=Balanced")
+			print("GHATLINE_ANDROID_M5_FRAME ", view, " | station=", station, " hour=", spec[3], " fov=", cam.fov, " px=", SIZE, " tier=Balanced")
 		if views[0].get_data() == views[1].get_data():
 			_fail("Camera switch produced duplicate frames.")
 			return
 	road.queue_free()
 	await process_frame
 	await process_frame
-	print("GHATLINE_ANDROID_M5_CAPTURE_OK 10 ", "M4" if m4 else "M3", " ", RenderingServer.get_video_adapter_name())
+	print("GHATLINE_ANDROID_M5_CAPTURE_OK 16 ", edition, " ", RenderingServer.get_video_adapter_name())
 	quit(0)

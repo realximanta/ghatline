@@ -148,9 +148,34 @@ func landscape(s: int,t: int,side: int) -> void:
 			for j in 6:
 				var offset := 5.25 if j in [0,1,3] else (outer_s if j==5 else outer_t)
 				material_kinds[first+j].y = offset*float(side)
+		if mobile_alpine_relief:
+			_face_landscape_up(first)
+			_face_landscape_up(first+3)
 		previous = a
 		next = b
 	Landscape.append_treeline(self,s,side)
+
+# Godot expects clockwise front faces. Compatibility negates the authored
+# normal on backfaces of our two-sided material: mixed winding had made one
+# bank face away from the sun. Swap corners, not coverage or blend weights.
+func _face_landscape_up(first: int) -> void:
+	var second := first+1
+	var third := first+2
+	var front := (verts[third]-verts[first]).cross(verts[second]-verts[first])
+	if front.dot(normals[first]) >= 0.0:
+		return
+	var vertex := verts[second]
+	var uv := material_kinds[second]
+	var normal := normals[second]
+	var tint := colors[second]
+	verts[second] = verts[third]
+	material_kinds[second] = material_kinds[third]
+	normals[second] = normals[third]
+	colors[second] = colors[third]
+	verts[third] = vertex
+	material_kinds[third] = uv
+	normals[third] = normal
+	colors[third] = tint
 
 func pine(s: float,x: float,h: float) -> void:
 	if (A.region_id=="val_sera" and J.blocks(s,x,3.4)) or (A.region_id!="val_sera" and Facilities.reserved(A.region_id,s,x,3.4)) or (A.region_id!="val_sera" and A.spur(s)>0 and absf(x-A.spur(s))<5.0):

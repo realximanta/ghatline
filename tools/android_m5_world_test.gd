@@ -13,7 +13,42 @@ func ck(ok:bool, msg:String) -> void:
 		push_error(msg)
 
 func _initialize() -> void: call_deferred("run")
+func _needle_guard() -> void:
+	var common := StandardMaterial3D.new()
+	var mesh := W._crown(common)
+	var mat := mesh.surface_get_material(0) as StandardMaterial3D
+	ck(mesh.get_surface_count()==1 and mesh.get_faces().size()==96*3,"fir triangle/batch budget changed")
+	ck(common.albedo_texture==null and common.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,
+		"fir art leaked into the common props material")
+	ck(mat.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and mat.alpha_scissor_threshold>0.0,
+		"needle fringe must use an alpha cutout, not blended surfaces")
+	var pixels := mat.albedo_texture.get_image()
+	ck(pixels.get_size()==Vector2i(128,64) and pixels.has_mipmaps(),"compact mipmapped foliage expected")
+	var visible := 0
+	var hidden := 0
+	var min_tone := 1.0
+	var max_tone := 0.0
+	for y in pixels.get_height():
+		for x in pixels.get_width():
+			var c := pixels.get_pixel(x,y)
+			if c.a>=mat.alpha_scissor_threshold:
+				visible+=1
+				min_tone=minf(min_tone,c.get_luminance())
+				max_tone=maxf(max_tone,c.get_luminance())
+			else:
+				hidden+=1
+	ck(visible>2100 and hidden>2100 and max_tone-min_tone>0.17,
+		"needles must have both color detail and substantial silhouette gaps")
+	var surface := mesh.surface_get_arrays(0)
+	var normals: PackedVector3Array = surface[Mesh.ARRAY_NORMAL]
+	var texcoords: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+	ck(normals[0].dot(normals[1])<0.98 and texcoords[0].distance_to(texcoords[1])>0.25,
+		"sprays need smooth shading and valid texture coordinates")
+	ck(W._crown(common).surface_get_material(0).albedo_texture==mat.albedo_texture,
+		"rebuilding scenery must reuse the same foliage texture")
+
 func run() -> void:
+	_needle_guard()
 	var peak_triangles := 0
 	var cut_faces := 0
 	var foliage_faces := 0

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Mobile cut-and-fill landscape. Real asphalt/rock albedos remain local/offline.
-## No physics, collision, per-frame compute, transparencies or new draw surface.
+## No physics, collision, per-frame compute, alpha blending or new draw surface.
 const A := preload("res://alps.gd")
 const ASPHALT_PATH := "res://visual/m4/asphalt_01.jpg"
 const ROCK_PATH := "res://visual/m4/rock_face_03.jpg"
@@ -39,55 +39,110 @@ static func sculpt(p: Vector3, s: float, side: int, k: int) -> Vector3:
 	p.y = lerpf(p.y, A.altitude(s)+lerpf(basin,cliff,wall),shelter)
 	return p
 
-# Irregular, separately drooping lobes leave daylight between sprays; no alpha
-# cards. Six asymmetric whorls, 24 sprays x four clockwise faces. One shared
-# opaque 96-triangle mesh at all distances, not six stacked cone silhouettes.
+# 24 curved, independently drooping sprays. One static 128x64 mipmapped
+# foliage texture, one masked material and the same 96-triangle instanced
+# mesh; no alpha blending, sorting, additional shadow pass or extra batches.
+static var _spray_texture: ImageTexture
+
+static func _spray_stamp() -> ImageTexture:
+	if _spray_texture != null:
+		return _spray_texture
+	var pixels := Image.create_empty(128,64,false,Image.FORMAT_RGBA8)
+	for y in 64:
+		var v := (float(y)+0.5)/64.0
+		for x in 128:
+			var u := (float(x)+0.5)/128.0
+			var side := absf(v-0.5)*2.0
+			# Ripple bands advance across the stem as they move outwards, like
+			# needles attached diagonally to many small branches, not noise.
+			var raking := u*16.0-side*1.39+0.12*sin(v*15.0)+0.067*sin(u*54.0+v*76.0)
+			var ripple := 0.5+0.5*cos(TAU*raking)
+			var width := 0.965*sin(PI*pow(u,0.79))
+			var spread := width*(0.72+0.28*ripple)
+			var coverage := 1.0-smoothstep(spread-0.085,spread+0.045,side)
+			# Mostly closed silhouette through the inside of each spray.
+			# Small air gaps open at the rim, not across the whole canopy.
+			var edge_gaps := smoothstep(0.26,0.68,side/maxf(width,0.05))
+			coverage *= 1.0-edge_gaps*(1.0-smoothstep(0.10,0.52,ripple))*0.64
+			var fleck := 0.5+0.5*cos(u*193.0-v*87.0)*sin(v*127.0+u*63.0)
+			var stem := smoothstep(0.025,0.10,side)
+			var grit := clampf(0.16+0.52*ripple+0.25*fleck,0.0,1.0)
+			var needle := Color("919975").lerp(Color("e6edc6"),grit)
+			needle = Color("80816b").lerp(needle,stem)
+			needle.a = coverage
+			pixels.set_pixel(x,y,needle)
+	pixels.generate_mipmaps()
+	_spray_texture = ImageTexture.create_from_image(pixels)
+	return _spray_texture
+
 static func _crown(material: Material) -> ArrayMesh:
+	# Isolate the pine material from the boxes, fences and collisions using
+	# the same source material. Alpha scissor still writes solid depth.
+	var pine := material.duplicate() as StandardMaterial3D
+	pine.albedo_texture = _spray_stamp()
+	pine.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	pine.texture_repeat = false
+	pine.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	pine.alpha_scissor_threshold = 0.33
+	pine.roughness = 0.96
+	pine.metallic_specular = 0.06
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(material)
-	var rings := [6,5,4,4,3,2]
+	st.set_material(pine)
+	var rings := [5,5,4,4,3,3]
 	for band in rings.size():
 		var count: int = rings[band]
-		var y: float = [0.050,0.184,0.341,0.509,0.658,0.797][band]
-		var width: float = [1.0,0.92,0.78,0.63,0.46,0.25][band]
+		var y: float = [0.013,0.161,0.315,0.463,0.627,0.767][band]
+		var width: float = [1.00,0.99,0.86,0.70,0.51,0.31][band]
 		var turn := 0.34+float(band)*2.39996
-		var hub := Vector3(sin(turn)*0.035,minf(1.0,y+0.265),cos(turn)*0.029)
 		for n in count:
-			var a := turn+TAU*float(n)/float(count)+0.104*sin(band*7.41+n*3.85)
+			var a := turn+TAU*float(n)/float(count)+0.17*sin(band*7.41+n*3.85)
 			var radial := Vector3(cos(a),0.0,sin(a))
 			var crosswise := Vector3(-radial.z,0.0,radial.x)
-			var reach := width*(0.81+0.18*cos(n*4.12+turn))
-			var crown_mid := radial*reach*0.51 + Vector3.UP*(y+0.074)
-			var left := crown_mid-crosswise*width*0.48+Vector3.UP*0.018
-			var right := crown_mid+crosswise*width*0.40-Vector3.UP*0.012
-			var keel := radial*reach*0.63+crosswise*0.035+Vector3.UP*(y+0.145)
-			var tip := radial*reach + crosswise*width*(0.03+0.135*sin(a*6.0))+Vector3.UP*maxf(0.,y-0.034+0.026*sin(a))
-			var dark := Color("354436")
-			var leaf := Color("a1ad88").lerp(Color("c6c09b"),0.16+0.14*sin(float(n)*2.01+turn))
-			var sun_tip := leaf.lightened(0.09)
-			_needles(st,hub,left,keel,dark,leaf.darkened(0.14),leaf)
-			_needles(st,keel,left,tip,leaf,leaf.darkened(0.22),sun_tip)
-			_needles(st,hub,keel,right,dark,leaf,leaf.darkened(0.22))
-			_needles(st,keel,tip,right,leaf,sun_tip,leaf.darkened(0.24))
+			var reach := width*(0.77+0.23*cos(n*4.12+turn))
+			var drop := 0.035+0.054*sin(float(n)*2.74+turn)
+			var branch_width := width*(0.32+0.13*cos(a*3.17))
+			var ys := y+0.037*cos(a*3.03+turn)
+			var hub := radial*0.055+Vector3.UP*minf(0.99,ys+0.23+0.031*cos(a))
+			var mid := radial*reach*0.58+Vector3.UP*(ys+0.049)
+			var left := mid-crosswise*branch_width+Vector3.UP*0.005
+			var right := mid+crosswise*branch_width*0.83-Vector3.UP*0.014
+			var keel := mid+Vector3.UP*0.101+crosswise*0.023*cos(a)
+			var tip := radial*reach + crosswise*branch_width*(0.13+0.26*sin(a*8.2))+Vector3.UP*maxf(0.0,ys-drop)
+			if band==5 and n==0:
+				# Upright uneven leader is a separate spray, not an exposed cone.
+				tip = radial*0.084+Vector3.UP
+				keel = hub.lerp(tip,0.5)+radial*0.052
+				left = keel-crosswise*0.15
+				right = keel+crosswise*0.129
+				hub = Vector3.UP*0.72
+			var leaf := Color("bcc795").lerp(Color("e3dab0"),0.18+0.17*sin(float(n)*2.01+turn))
+			var root := _needle_pt(hub,radial*0.31+Vector3.UP,Vector2(0.07,0.5),leaf.darkened(0.42))
+			var l := _needle_pt(left,radial*0.24-crosswise*0.66+Vector3.UP*0.54,Vector2(0.53,0.025),leaf.darkened(0.18))
+			var k := _needle_pt(keel,radial*0.19+Vector3.UP,Vector2(0.59,0.5),leaf)
+			var r := _needle_pt(right,radial*0.23+crosswise*0.61+Vector3.UP*0.57,Vector2(0.57,0.975),leaf.darkened(0.14))
+			var t := _needle_pt(tip,radial*0.59+Vector3.UP*0.73,Vector2(0.97,0.5),leaf.lightened(0.06))
+			_spray_face(st,root,l,k)
+			_spray_face(st,k,l,t)
+			_spray_face(st,root,k,r)
+			_spray_face(st,k,t,r)
 	var crown := st.commit()
-	crown.resource_name = "Android mountain fir / 24 drooping sprays"
+	crown.resource_name = "Android fir / smooth 24 needle sprays"
 	return crown
 
-static func _needles(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,
-		ca: Color,cb: Color,cc: Color) -> void:
-	var face := (c-a).cross(b-a).normalized()
-	if face.y < 0:
-		face = -face
-		st.set_normal(face)
-		st.set_color(ca); st.add_vertex(a)
-		st.set_color(cc); st.add_vertex(c)
-		st.set_color(cb); st.add_vertex(b)
-	else:
-		st.set_normal(face)
-		st.set_color(ca); st.add_vertex(a)
-		st.set_color(cb); st.add_vertex(b)
-		st.set_color(cc); st.add_vertex(c)
+static func _needle_pt(p: Vector3, n: Vector3, uv: Vector2, color: Color) -> Array:
+	return [p,n.normalized(),uv,color]
+
+static func _spray_face(st: SurfaceTool,a: Array,b: Array,c: Array) -> void:
+	var ab: Vector3 = b[0]-a[0]
+	var ac: Vector3 = c[0]-a[0]
+	var shading: Vector3 = a[1]+b[1]+c[1]
+	var reverse := ac.cross(ab).dot(shading)<0.0
+	for vertex in ([a,c,b] if reverse else [a,b,c]):
+		st.set_normal(vertex[1])
+		st.set_uv(vertex[2])
+		st.set_color(vertex[3])
+		st.add_vertex(vertex[0])
 
 # Sample the ACTUAL two triangles that cell.landscape() emits, including the
 # spur's lateral offset, the changing radius of bends and regional elevation.
