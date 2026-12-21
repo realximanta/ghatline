@@ -6,7 +6,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform bool mobile_surface_detail = false;
 // Optional M4-only photographic diffuse maps. The desktop renderer never samples these.
 uniform bool m4_alpine = false;
-uniform sampler2D m4_asphalt : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D m4_asphalt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D m4_rock : source_color, repeat_enable, filter_linear_mipmap;
 varying float signed_road_x;
 varying float slope_up;
@@ -24,6 +24,14 @@ varying vec2 course_axis;
 float seam(float t, float width, float footprint) {
 	float aa = max(0.009,footprint);
 	return (1.0-smoothstep(width,width+aa,abs(fract(t+0.5)-0.5))) * (1.0-smoothstep(0.18,0.5,aa));
+}
+
+// Mineral aggregate shared by road, gravel apron and meadow verge. All three
+// paths sample the same world-space field; streaming cannot restart the pattern.
+vec3 m5_gravel(float broad, vec4 chip) {
+	float veins = smoothstep(0.32, 0.70, broad * 0.70 + chip.g * 0.30);
+	vec3 aggregate = mix(vec3(0.126,0.120,0.105), vec3(0.225,0.208,0.171), veins);
+	return aggregate * (0.71 + 0.35 * chip.b + 0.24 * chip.r);
 }
 
 void vertex() {
@@ -64,18 +72,26 @@ void fragment() {
 					vec3 stone = texture(m4_asphalt,oblique*0.23).rgb;
 					float asphalt = dot(stone,vec3(0.30,0.58,0.12));
 					float x = abs(signed_road_x);
-					float tracks = 1.0-smoothstep(0.12,0.60,min(abs(x-1.25),abs(x-3.1)));
-					float edge = smoothstep(4.25,4.67,x+(broad-0.50)*0.30);
-					float variation = 0.86+0.26*broad;
-					vec3 mix_stone = mix(vec3(asphalt),stone,0.21);
-					vec3 travelled = (vec3(0.087,0.086,0.082)+mix_stone*0.33)*variation;
-					travelled *= 1.0-(0.022+0.045*broad)*tracks;
-					vec3 shoulder = vec3(0.19,0.159,0.114)*(0.66+0.50*chip.b);
-					// Original dry/wet/tunnel vertex tints still select how much
-					// permanent moisture and shade the material starts with.
-					float base_shade = clamp(0.37+COLOR.r*2.27,0.62,1.0);
-					tint = mix(travelled,shoulder,edge*0.83)*(1.0-damp*0.37)*base_shade;
-					rough = clamp(rough+(chip.g-0.5)*0.09+edge*0.07,0.18,1.0);
+					// A slightly drifting wheel path and intermittent tar-sealed joint.
+					// Feather small features at a pixel footprint; no new samplers.
+					float px = max(0.015, fwidth(signed_road_x));
+					float run = x + (broad-0.50)*0.42;
+					float track_d = min(abs(run-1.20),abs(run-3.02));
+					float tracks = (1.0-smoothstep(0.10,0.57+px,track_d))*(1.0-smoothstep(0.32,0.94,px));
+					// Tar repairs are sporadic and fairly straight. Separating the
+					// placement field from the bend avoids one oscillating black line.
+					float repairs = texture(surface_field,p*0.011+vec2(0.41,0.27)).g;
+					float offset = signed_road_x + 2.36 - (broad-0.5)*0.54;
+					float coverage = 1.0-smoothstep(0.015,0.042+px,abs(offset));
+					float joint = coverage*smoothstep(0.56,0.71,repairs)*(1.0-smoothstep(0.06,0.17,px));
+					float edge = smoothstep(4.07,4.61,x+(broad-0.50)*0.59+(chip.b-0.5)*0.09);
+					float resurfaced = smoothstep(0.42,0.72,0.55*repairs+0.45*broad);
+					vec3 mix_stone = mix(vec3(asphalt),stone,0.24);
+					vec3 travelled = (vec3(0.10,0.103,0.103)+mix_stone*0.46)*(0.90+0.16*broad);
+					travelled *= (1.0-(0.08+0.10*broad)*tracks)*(1.0-0.06*resurfaced-0.15*joint);
+					float base_shade = clamp(0.45+COLOR.r*2.1,0.68,1.0);
+					tint = mix(travelled*base_shade,m5_gravel(broad,chip),edge)*(1.0-damp*0.37);
+					rough = clamp(rough+(chip.g-0.5)*0.12-tracks*(0.05+0.10*damp)-0.05*resurfaced+edge*0.07,0.18,1.0);
 					shine = 0.15+damp*0.25;
 				} else {
 					// Previous Android milestones retain their original grading.
@@ -90,13 +106,18 @@ void fragment() {
 				}
 			}
 		} else if (kind < 2.5) {
-			vec4 grit = texture(surface_field, oblique * 0.72);
-			tint *= 0.68 + grit.b*0.40 + grit.r*0.19 + broad*0.13;
-			tint += vec3(0.044,0.039,0.028) * smoothstep(0.68,0.88,grit.b);
-			if (m4_alpine) {
-				// Road dust and small broken stone, not a white concrete border.
-				tint *= vec3(0.55,0.49,0.41);
+			if (m4_alpine && kind > 2.06) {
+				vec4 shared_chip = texture(surface_field,p*0.74);
+				tint = m5_gravel(broad,shared_chip) * (1.0 - scenic_wetness*0.19);
 				shine = 0.11;
+			} else {
+				vec4 grit = texture(surface_field, oblique * 0.72);
+				tint *= 0.68 + grit.b*0.40 + grit.r*0.19 + broad*0.13;
+				tint += vec3(0.044,0.039,0.028) * smoothstep(0.68,0.88,grit.b);
+				if (m4_alpine) {
+					tint *= vec3(0.55,0.49,0.41);
+					shine = 0.11;
+				}
 			}
 		} else if (kind < 3.5) {
 			vec4 grass = texture(surface_field, p*0.29);
@@ -115,6 +136,14 @@ void fragment() {
 				// Preserve a little of the original regional/camera-invariant tint.
 				tint = mix(vegetation,tint*0.30,0.19);
 				tint = mix(tint,vec3(0.19,0.158,0.117)*(0.70+0.35*grass.b),exposure*0.63);
+				if (kind > 3.06 && abs(signed_road_x)<8.1) {
+					// Keep a little loose stone up to the verge, then let grass reclaim
+					// it in an irregular 0.5–2.5 m apron, not a rigid ochre stripe.
+					vec4 shared_chip = texture(surface_field,p*0.74);
+					float lip = abs(signed_road_x) + (broad-0.5)*1.35 + (shared_chip.g-0.5)*0.56;
+					float growth = smoothstep(5.80,7.24,lip);
+					tint = mix(m5_gravel(broad,shared_chip)*(1.0-scenic_wetness*0.19),tint,growth);
+				}
 				shine = 0.06;
 			} else if (mobile_surface_detail) {
 				// Local slope plus irregular broad noise dissolves horizontal
@@ -166,6 +195,15 @@ void fragment() {
 			float paint = texture(surface_field,p*0.89).r;
 			float chipout = smoothstep(0.64,0.84,paint*0.76+broad*0.24);
 			tint *= 0.92 - 0.53*chipout;
+			if (m4_alpine && kind > 10.06) {
+				// Narrow stripes are warm painted aggregate, not luminous tape.
+				// Occluded flecks and worn edges reveal asphalt without alpha/discard.
+				float rim = smoothstep(0.50,0.98,abs(signed_road_x));
+				float scuff = smoothstep(0.53,0.71,broad*0.61+paint*0.39);
+				float freckle = smoothstep(0.65,0.84,paint);
+				float missing = clamp(0.025 + rim*(0.13+scuff*0.34)+scuff*0.20+freckle*0.17,0.0,0.78);
+				tint = mix(tint*vec3(0.81,0.81,0.78),vec3(0.125,0.128,0.124),missing);
+			}
 			rough = 0.84;
 		} else if (kind > 8.5) {
 			// Opaque lake and river. One packed texture lookup with slow

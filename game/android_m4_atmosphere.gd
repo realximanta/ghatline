@@ -35,9 +35,11 @@ func set_tier(tier: int) -> void:
 	quality = clampi(tier, 0, 2)
 	# Reflections use the low-frequency sky cube, never planar/SSR/probe rendering.
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if quality == 0 else Environment.REFLECTION_SOURCE_SKY
-	environment.tonemap_exposure = 0.91 if quality > 0 else 0.89
-	environment.adjustment_contrast = 1.055
-	environment.adjustment_saturation = 1.035
+	# Let terrain albedo, not crushed display blacks, set contrast. Eco uses
+	# the cheaper linear curve, so leave a little extra highlight headroom.
+	environment.tonemap_exposure = 0.96 if quality > 0 else 0.92
+	environment.adjustment_contrast = 1.012
+	environment.adjustment_saturation = 1.00
 
 func apply_weather(state: Dictionary, sun: DirectionalLight3D = null) -> void:
 	if plate_mat == null:
@@ -54,18 +56,27 @@ func apply_weather(state: Dictionary, sun: DirectionalLight3D = null) -> void:
 	var hour := fposmod(float(state.get("hour", 15.0)), 24.0)
 	var sun_up := sin((hour - 6.0) * TAU / 24.0)
 	var twilight := (1.0 - smoothstep(0.03, 0.52, absf(sun_up))) * dry
-	var blue_haze := haze.lerp(Color("819fb9"), dry * (0.70 - twilight * 0.38))
+	# Match the warm-gray lower atmosphere to the sky; reserve deep blue for
+	# the upper vault. This avoids a blue card behind the green near-bank.
+	var blue_haze := haze.lerp(Color("a2b7c1"), dry * (0.61 - twilight * 0.42))
 	environment.fog_sky_affect = lerpf(0.015, 0.30, fog)
 	environment.fog_light_color = blue_haze
-	environment.fog_light_energy = lerpf(0.40, 0.83, day)
+	environment.fog_light_energy = lerpf(0.37, 0.79, day)
 	environment.fog_sun_scatter = 0.023 * dry
-	environment.fog_density = clampf(lerpf(0.57, 1.05, maxf(storm, fog)) / range_m, 0.00055, 0.033)
-	environment.ambient_light_color = Color("a4aecd").lerp(Color("adc7dd"), day).lerp(Color("becbd1"), storm * 0.52)
-	environment.ambient_light_energy = lerpf(0.19, 0.32, day) + 0.10 * storm * day
+	environment.fog_density = clampf(lerpf(0.52, 1.05, maxf(storm, fog)) / range_m, 0.00055, 0.033)
+	# A single existing diffuse ambient term stands in for broad sky/earth
+	# bounce; no light, probe, cubemap refresh or screen-space pass is added.
+	var fill := Color("9daecb").lerp(Color("c4d1ce"), day)
+	fill = fill.lerp(Color("b5c3da"), twilight * 0.56)
+	environment.ambient_light_color = fill.lerp(Color("c7cdd2"), storm * 0.64)
+	environment.ambient_light_energy = lerpf(0.17, 0.50, day) + 0.095 * storm * day
 	if is_instance_valid(sun):
 		# Use absolute values: weather keys can be unchanged next frame. Do not
 		# repeatedly multiply inherited light values or change its direction.
-		sun.light_energy = smoothstep(-0.01, 0.55, sun_up) * 0.83 * (1.0 - 0.68 * storm)
+		sun.light_energy = smoothstep(-0.01, 0.55, sun_up) * 0.86 * (1.0 - 0.70 * storm)
+		# Keep the contact shadow authored under each tyre and the existing
+		# directional shadows, but stop storm daylight producing hard black ink.
+		sun.shadow_opacity = lerpf(0.80, 0.46, storm)
 		sun.light_color = Color("fff0d9").lerp(Color("ffb781"), twilight).lerp(Color("d4e2ec"), storm * 0.72)
 	# Quantize the photographic sky settings to avoid redundant cube refreshes.
 	var key := PackedInt32Array([roundi(day * 12), roundi(storm * 12), _rgb4(blue_haze), _rgb4(zen)])

@@ -92,6 +92,16 @@ jobs:
           grep -Fx 'GHATLINE_ANDROID_M4_OPEN_WORLD_OK 15' android-m4-open_world.log
           grep -Fx 'GHATLINE_ANDROID_M4_PERF_OK 12' android-m4-perf.log
           grep -Fx 'Android M4 cockpit mirrors/wipers: 16 checks, 0 failures' android-m4-mirrors.log
+          for suite in world road car lighting landscape_winding fleet; do
+            XDG_DATA_HOME="$RUNNER_TEMP/android-m5-$suite" timeout 100 godot --headless --path game --fixed-fps 60 --script "$PWD/tools/android_m5_${suite}_test.gd" -- --android-m4 2>&1 | tee "android-m5-$suite.log"
+            if grep -E '^(SCRIPT ERROR|ERROR):' "android-m5-$suite.log"; then exit 1; fi
+          done
+          grep -E '^GHATLINE_ANDROID_M5_WORLD_OK [1-9][0-9]* checks; 0 failures' android-m5-world.log
+          grep -E '^GHATLINE_ANDROID_M5_ROAD: [1-9][0-9]* checks; 0 failures$' android-m5-road.log
+          grep -E '^GHATLINE_ANDROID_M5_CAR [1-9][0-9]* checks; 0 failures$' android-m5-car.log
+          grep -E '^GHATLINE_ANDROID_M5_LIGHTING [1-9][0-9]* checks; 0 failures$' android-m5-lighting.log
+          grep -E '^GHATLINE_ANDROID_M5_LANDSCAPE_WINDING [1-9][0-9]* checks, 0 failures$' android-m5-landscape_winding.log
+          grep -E '^GHATLINE_ANDROID_M5_FLEET [1-9][0-9]* checks; 0 failures$' android-m5-fleet.log
           python3 tools/android_m4_apk_audit_test.py
           python3 tools/m14_audit.py --source-only
           python3 tools/m14_audit_test.py
@@ -125,7 +135,7 @@ jobs:
           set -euo pipefail
           out="$PWD/out/android"
           mkdir -p "$out"
-          apk="$out/GHATLINE-Android-M4-arm64.apk"
+          apk="$out/GHATLINE-Android-M5-arm64.apk"
           godot --headless --path game --export-debug 'Android Playtest' "$apk" 2>&1 | tee android-export.log
           if grep -E '^(SCRIPT ERROR|ERROR):' android-export.log; then exit 1; fi
           test -s "$apk"
@@ -133,46 +143,47 @@ jobs:
           "$tools/apksigner" verify --verbose "$apk"
           python3 tools/android_m4_apk_audit.py "$apk"
           "$tools/aapt" dump badging "$apk" > "$out/APK-info.txt"
-          grep -F "package: name='io.github.realximanta.ghatline.playtest.m4' versionCode='4' versionName='0.4.0-m4'" "$out/APK-info.txt"
+          grep -F "package: name='io.github.realximanta.ghatline.playtest.m5' versionCode='5' versionName='0.5.0-m5'" "$out/APK-info.txt"
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$out/APK-info.txt"
           if grep -F 'android.permission.INTERNET' "$out/APK-info.txt"; then exit 1; fi
           printf 'Source commit: %s\n' "$(git rev-parse HEAD)" >> "$out/APK-info.txt"
-          (cd "$out" && sha256sum GHATLINE-Android-M4-arm64.apk > SHA256SUMS.txt)
-          cp docs/testing/android-m4.md "$out/PLAYTEST.md"
+          (cd "$out" && sha256sum GHATLINE-Android-M5-arm64.apk > SHA256SUMS.txt)
+          cp docs/testing/android-m5.md "$out/PLAYTEST.md"
           cp docs/testing/android-m4-frame-test.md "$out/FRAME-TEST.md"
           cat docs/assets/M4-TERRAIN.md docs/assets/android-m4-sky.md docs/audio/android-m4-stock.md > "$out/MEDIA-CREDITS.md"
-      - name: Fetch the tested M3 source for matched comparison
+      - name: Fetch the tested M4 source for matched comparison
         uses: actions/checkout@v4
         with:
-          ref: '9b247edf589d792aa11b68dc65a9f945822f9e7b'
-          path: m3-baseline
+          ref: 'f145dcb903190db1dd95fadfba0315626172e497'
+          path: m4-baseline
           persist-credentials: false
-      - name: Capture matched M3 and M4 landscape frames
+      - name: Capture matched M4 and M5 landscape frames
         shell: bash
         run: |
           set -euo pipefail
           for mode in before after; do
             source="$PWD/game"
-            flag=--android-m4
-            edition=M4
+            edition=M5
+            repo="$PWD"
             if [ "$mode" = before ]; then
-              source="$PWD/m3-baseline/game"
-              flag=--android-m3
-              edition=M3
+              repo="$PWD/m4-baseline"
+              source="$repo/game"
+              edition=M4
             fi
             out="$PWD/comparison/$mode"
             mkdir -p "$out"
+            git -C "$repo" rev-parse HEAD >"$out/source-commit.txt"
             export XDG_DATA_HOME="$RUNNER_TEMP/android-visual-$mode"
             if [ "$mode" = before ]; then
               godot --headless --path "$source" --import >"$out/import.log" 2>&1
             fi
-            LIBGL_ALWAYS_SOFTWARE=1 timeout 130 xvfb-run -a -s '-screen 0 1280x800x24' godot --path "$source" --resolution 1040x468 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script "$PWD/tools/android_m4_capture.gd" -- "$flag" "--capture-dir=$out" 2>&1 | tee "$out/capture.log"
-            grep -E "^GHATLINE_ANDROID_M4_CAPTURE_OK 6 $edition .+" "$out/capture.log"
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 130 xvfb-run -a -s '-screen 0 1280x800x24' godot --path "$source" --resolution 1040x468 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script "$PWD/tools/android_m5_capture.gd" -- --android-m4 "--edition=$edition" "--capture-dir=$out" 2>&1 | tee "$out/capture.log"
+            grep -E "^GHATLINE_ANDROID_M5_CAPTURE_OK 16 $edition .+" "$out/capture.log"
             if grep -E '^(SCRIPT ERROR|ERROR):' "$out/capture.log"; then exit 1; fi
             test -s "$out/hamlet-chase.png" && test -s "$out/hamlet-cockpit.png"
-            test -s "$out/ridge-chase.png" && test -s "$out/ridge-cockpit.png"
+            test -s "$out/bend-chase.png" && test -s "$out/bend-cockpit.png"
           done
-          for shot in hamlet-chase hamlet-cockpit ridge-chase ridge-cockpit summit-chase summit-cockpit; do
+          for shot in spawn-chase spawn-cockpit hamlet-chase hamlet-cockpit bend-chase bend-cockpit ridge-chase ridge-cockpit summit-chase summit-cockpit bend-rain-chase bend-rain-cockpit lago-chase lago-cockpit vetro-chase vetro-cockpit; do
             test -s "comparison/before/$shot.png" && test -s "comparison/after/$shot.png"
             if cmp -s "comparison/before/$shot.png" "comparison/after/$shot.png"; then
               echo "Expected a visual change in $shot" >&2; exit 1
@@ -180,12 +191,12 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-Android-M4-comparison
+          name: GHATLINE-Android-M5-comparison
           path: comparison/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GHATLINE-Android-M4-arm64
+          name: GHATLINE-Android-M5-arm64
           path: out/android/
           compression-level: 0
           if-no-files-found: error

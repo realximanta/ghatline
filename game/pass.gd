@@ -220,6 +220,7 @@ func build_car() -> void:
 	shape(wheel,BoxMesh.new(),"26343a",Vector3.ZERO,Vector3(0.32,0.055,0.05))
 	shape(wheel,BoxMesh.new(),"1a252a",Vector3(0,0,0.07),Vector3(0.045,0.05,0.18))
 	shape(body,BoxMesh.new(),"242929",Vector3(0,0.04,-1),Vector3(1.59,0.008,3.45))
+	body.get_child(-1).name = "LegacyFloor"
 	_hide_legacy_coachwork()
 	M91Finish.fit_optics(kit)
 	camera.far = 420
@@ -312,8 +313,11 @@ func _apply_vehicle_identity(id: String) -> void:
 		mount.material_override = null
 		mount.basis = _m91_wheel_pose(i)
 	_replace_m91_coachwork(id)
-	if android_m4_enabled() and id == "kaveri":
-		preload("res://android_m3_car.gd").install(self)
+	if android_m4_enabled():
+		# Kaveri already has a modeled undertray; the flat legacy slab duplicates it.
+		body.get_node("LegacyFloor").visible = id != "kaveri"
+		if id == "kaveri":
+			preload("res://android_m3_car.gd").install(self)
 		preload("res://android_m4_car.gd").install(self)
 	kit.motor.stop()
 	kit.motor.stream = Tones.for_profile(id,stock_motor)
