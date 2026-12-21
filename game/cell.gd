@@ -38,7 +38,19 @@ func ribbon(s: float,t: float,l: float,r: float,h: float,color: Color,branch := 
 	var first := material_kinds.size()
 	# Surface 10 is roadway paint; bright architecture/signs are never worn.
 	var painted := mobile_surface_detail and kind == 0.0 and h > 0.0 and h < 0.07 and color.r > 0.8
-	quad(A.point(s,l+u,h),A.point(t,l+v,h),A.point(t,r+v,h),A.point(s,r+u,h),color,10.0 if painted else kind)
+	var surface_id := 10.0 if painted else kind
+	# Distinguish only narrow dashed/edge stripes and the main mineral shoulder.
+	# STOP bars, junctions, forecourt and gravel tracks keep their own material.
+	var narrow_line := mobile_alpine_relief and painted and not branch and (r-l) <= 0.20
+	var shoulder := mobile_alpine_relief and kind == 2.0 and not branch and is_equal_approx(l,-5.5) and is_equal_approx(r,5.5)
+	if narrow_line: surface_id = 10.125
+	if shoulder: surface_id = 2.125
+	quad(A.point(s,l+u,h),A.point(t,l+v,h),A.point(t,r+v,h),A.point(s,r+u,h),color,surface_id)
+	if narrow_line or shoulder:
+		var left := -1.0 if narrow_line else l
+		var right := 1.0 if narrow_line else r
+		for j in 6:
+			material_kinds[first+j].y = left if j in [0,1,3] else right
 	if mobile_surface_detail and kind == 1.0:
 		# Signed cross-road distance allows uneven gravel to feather into asphalt
 		# on the main carriageway, not on forecourt/junction patches.
@@ -124,7 +136,18 @@ func landscape(s: int,t: int,side: int) -> void:
 			elif kind==5.0 and a.y-A.altitude(s)<162.:
 				color=Color("97a19d")
 				kind=4.0
-		quad(previous,next,b,a,color,kind)
+		# The first meadow strip shares the road shoulder's mineral palette.
+		# Encode its real lateral distances in the existing packed UV2 stream;
+		# the unpaved fork can make this strip wider and non-rectangular.
+		var meadow_verge := mobile_alpine_relief and k == 1 and kind == 3.0 and not (A.tunnel(s) or A.tunnel(t) or A.bridge(s) or A.bridge(t))
+		var first := material_kinds.size()
+		quad(previous,next,b,a,color,3.125 if meadow_verge else kind)
+		if meadow_verge:
+			var outer_s := 30.0 + (A.spur(s) if side > 0 else 0.0)
+			var outer_t := 30.0 + (A.spur(t) if side > 0 else 0.0)
+			for j in 6:
+				var offset := 5.25 if j in [0,1,3] else (outer_s if j==5 else outer_t)
+				material_kinds[first+j].y = offset*float(side)
 		previous = a
 		next = b
 	Landscape.append_treeline(self,s,side)
@@ -137,6 +160,8 @@ func pine(s: float,x: float,h: float) -> void:
 	box(s,x,h*0.16,Vector3(0.32,h*0.36,0.32),Color("503e30"))
 	var base := Color("1a493c").lightened(rng.randf_range(0,0.12))
 	pines.append([Transform3D(Basis(Vector3.UP,s).scaled_local(Vector3(h*0.205,h*0.87,h*0.205)),p+Vector3.UP*h*0.14),base])
+	if mobile_alpine_relief:
+		return # M5: flat seven-sided discs appeared lighter than the real grass.
 	var shadow := p+Vector3.DOWN*0.067
 	for k in 7:
 		var a := TAU*k/7
@@ -292,3 +317,5 @@ func build(id: int, mobile_art := false, alpine_relief := false) -> void:
 		Facilities.append_cell(self,A.region_id,id)
 	if mobile_art:
 		AndroidWorld.decorate(self,id)
+	if alpine_relief:
+		AlpineM4.dress_cell(self,id)
